@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { KeyRound } from "lucide-react";
+import { useId, useState } from "react";
 import toast from "react-hot-toast";
 import { useRouter } from "next/router";
 import Card from "~/components/atoms/CardLink/CardLink";
 import { InputField } from "~/components/atoms/InputField/InputField";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -15,8 +17,9 @@ import {
 import { api } from "~/utils/api";
 import { type AppSession } from "~/utils/appSession";
 import { authClient, useAppSession } from "~/utils/authClient";
+import { deviceName, passkeyLabel } from "~/utils/passkeys";
 import { isProfileComplete } from "~/utils/profile";
-import { profileSchema } from "~/utils/zodSchemas";
+import { passkeyNameSchema, profileSchema } from "~/utils/zodSchemas";
 import LoginPage from "./loggain";
 
 type Prefill = { firstName: string; lastName: string; phone: string } | null | undefined;
@@ -93,17 +96,130 @@ const ProfileForm = ({
   );
 };
 
+type ListedPasskey = NonNullable<ReturnType<typeof authClient.useListPasskeys>["data"]>[number];
+
+const PasskeyRow = ({
+  passkey,
+  refetch
+}: {
+  passkey: ListedPasskey;
+  refetch: () => Promise<unknown>;
+}) => {
+  const formId = useId();
+  const { title, details } = passkeyLabel(passkey);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const startEditing = () => {
+    setName(passkey.name || title);
+    setEditing(true);
+  };
+
+  const save = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const parsed = passkeyNameSchema.safeParse(name);
+    if (!parsed.success) {
+      parsed.error.issues.forEach((issue) => toast.error(issue.message));
+      return;
+    }
+    if (parsed.data === passkey.name) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    const result = await authClient.passkey.updatePasskey({ id: passkey.id, name: parsed.data });
+    setSaving(false);
+    if (result.error) {
+      toast.error("Något gick fel!");
+      return;
+    }
+    setEditing(false);
+    await refetch();
+  };
+
+  const remove = async () => {
+    const result = await authClient.passkey.deletePasskey({ id: passkey.id });
+    if (result.error) {
+      toast.error("Något gick fel!");
+      return;
+    }
+    await refetch();
+  };
+
+  return (
+    // The buttons wrap under the text when the card is narrow, whatever the screen width.
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <div className="flex min-w-0 flex-[1_1_14rem] items-start gap-3">
+        <KeyRound className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="min-w-0 flex-1">
+          {editing ? (
+            <form id={formId} onSubmit={save}>
+              <Input
+                aria-label="Namn på passkey"
+                className="h-9"
+                value={name}
+                maxLength={50}
+                autoFocus
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setEditing(false);
+                }}
+              />
+            </form>
+          ) : (
+            <p className="font-medium break-words">{title}</p>
+          )}
+          {details && <p className="mt-1 text-sm text-muted-foreground">{details}</p>}
+        </div>
+      </div>
+      {/* Separate keys, so React never reuses "Byt namn" as the submit button mid-click */}
+      {editing ? (
+        <div key="editing" className="flex shrink-0 gap-2 pl-8">
+          <Button className="w-auto" size="sm" type="submit" form={formId} disabled={saving}>
+            Spara
+          </Button>
+          <Button
+            className="w-auto"
+            size="sm"
+            type="button"
+            variant="outline"
+            onClick={() => setEditing(false)}
+          >
+            Avbryt
+          </Button>
+        </div>
+      ) : (
+        <div key="viewing" className="flex shrink-0 gap-2 pl-8">
+          <Button className="w-auto" size="sm" type="button" variant="outline" onClick={startEditing}>
+            Byt namn
+          </Button>
+          <Button
+            className="w-auto"
+            size="sm"
+            type="button"
+            variant="outlineDestructive"
+            onClick={remove}
+          >
+            Ta bort
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+};
+
 const Passkeys = () => {
   const router = useRouter();
   const { data: passkeys, refetch } = authClient.useListPasskeys();
 
   const add = async () => {
-    const result = await authClient.passkey.addPasskey();
+    const result = await authClient.passkey.addPasskey({ name: deviceName() });
     if (result?.error && "code" in result.error && result.error.code === "SESSION_NOT_FRESH") {
       // Adding a passkey needs a recent sign-in.
       toast.error("Logga in igen för att lägga till passkey");
       await authClient.signOut();
-      await router.push("/loggain?callbackUrl=/profil");
+      await router.push("/loggain?callbackUrl=/konto");
       return;
     }
     if (result?.error) {
@@ -114,27 +230,13 @@ const Passkeys = () => {
     await refetch();
   };
 
-  const remove = async (id: string) => {
-    const result = await authClient.passkey.deletePasskey({ id });
-    if (result.error) {
-      toast.error("Något gick fel!");
-      return;
-    }
-    await refetch();
-  };
-
   return (
     <Card title="Passkeys" className="w-full mx-auto">
       <div className="space-y-4">
         {passkeys && passkeys.length > 0 && (
           <ul className="divide-y divide-gray-100">
             {passkeys.map((passkey) => (
-              <li key={passkey.id} className="flex items-center justify-between py-2">
-                <span>{passkey.name ?? "Passkey"}</span>
-                <Button variant="outlineDestructive" onClick={() => remove(passkey.id)}>
-                  Ta bort
-                </Button>
-              </li>
+              <PasskeyRow key={passkey.id} passkey={passkey} refetch={refetch} />
             ))}
           </ul>
         )}

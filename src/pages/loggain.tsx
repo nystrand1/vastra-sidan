@@ -39,12 +39,12 @@ export const LoginPage = ({ adminLogin }: LoginPageProps) => {
     const { data } = await authClient.getSession();
     const user = toAppSession(data)?.user;
     if (!user || !isProfileComplete(user)) {
-      await router.push("/profil");
+      await router.push("/konto");
       return;
     }
     // Embedded in another page (e.g. a guarded one): signing in re-renders it.
     if (router.pathname === "/loggain") {
-      await router.push(safeCallbackUrl(router.query.callbackUrl, window.location.origin) ?? "/profil");
+      await router.push(safeCallbackUrl(router.query.callbackUrl, window.location.origin) ?? "/konto");
     }
   };
 

@@ -85,10 +85,10 @@ const UserMenu = ({ className }: UserMenuProps) => {
         {featureFlags.ENABLE_LOGIN && (
           <li>
             <Link prefetch={false}
-              href="/profil"
+              href="/konto"
               className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
             >
-              Profil
+              Konto
             </Link>
           </li>
         )}
@@ -375,11 +375,11 @@ export const Navigation = () => {
                     </li>
                     <li>
                       <Link prefetch={false}
-                        href="/profil"
+                        href="/konto"
                         className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
                         aria-current="page"
                       >
-                        Profil
+                        Konto
                       </Link>
                     </li>
                   </>

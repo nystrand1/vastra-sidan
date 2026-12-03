@@ -30,7 +30,7 @@ describe("where to go after sign-in", () => {
   const origin = "https://www.vastrasidan.se";
 
   it("accepts a path on this site", () => {
-    expect(safeCallbackUrl("/profil", origin)).toBe("/profil");
+    expect(safeCallbackUrl("/konto", origin)).toBe("/konto");
     expect(safeCallbackUrl("/mina-bussresor?resa=1#plats", origin)).toBe("/mina-bussresor?resa=1#plats");
   });
 
@@ -42,6 +42,6 @@ describe("where to go after sign-in", () => {
 
   it("refuses a missing or repeated value", () => {
     expect(safeCallbackUrl(undefined, origin)).toBeNull();
-    expect(safeCallbackUrl(["/profil", "/admin"], origin)).toBeNull();
+    expect(safeCallbackUrl(["/konto", "/admin"], origin)).toBeNull();
   });
 });
