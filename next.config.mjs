@@ -25,6 +25,12 @@ const config = {
     defaultLocale: "sv-SE"
   },
   turbopack: {},
+
+  // Keep `next dev` from writing its own instructions into AGENTS.md
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false
+  },
   images: {
     minimumCacheTTL: 60 * 60 * 24 * 365, // 1 year
     remotePatterns: [
