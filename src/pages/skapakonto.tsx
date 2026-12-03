@@ -18,7 +18,7 @@ export const SignupPage = () => {
         <EmailCodeSignIn
           intro="Skapa konto med din email. Vi skickar en kod."
           onSignedIn={async () => {
-            await router.push("/profil");
+            await router.push("/konto");
           }}
         />
         <p className="mt-4 text-center text-sm">

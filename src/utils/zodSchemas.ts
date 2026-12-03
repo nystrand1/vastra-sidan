@@ -161,6 +161,12 @@ export const memberSignupSchema = z
     return true;
   }, { message: 'Alla emailadresser måste vara unika' });
 
+export const passkeyNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Namnet får inte vara tomt")
+  .max(50, "Namnet får vara högst 50 tecken");
+
 export const profileSchema = z.object({
   firstName: z
     .string()

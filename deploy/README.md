@@ -423,7 +423,7 @@ both hosts without the redirect, sign-in from the host that is not `BETTER_AUTH_
    reading `User.password` will fail. Previews of branches based on the accounts change work.
 
    Go through: sign-up with a code, the link in the email, passkey on iOS Safari and Android
-   Chrome (add it on `/profil`, which needs a fresh sign-in), signing in with the passkey,
+   Chrome (add it on `/konto`, which needs a fresh sign-in), signing in with the passkey,
    bookings on "Mina bussresor" (cancel, change bus, transfer), booking only for other people
    while signed in (the payer gets a "Din bokning" summary), "Mina medlemskap", and deleting
    the account.

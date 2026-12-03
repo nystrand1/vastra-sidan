@@ -46,6 +46,10 @@ const config = {
       }
     ]
   },
+  // The account page moved from /profil to /konto.
+  redirects: async () => {
+    return [{ source: "/profil", destination: "/konto", permanent: true }];
+  },
   rewrites: async () => {
     return [
       {
