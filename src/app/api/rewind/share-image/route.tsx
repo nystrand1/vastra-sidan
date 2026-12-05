@@ -58,11 +58,6 @@ const ShareImage = ({ rewind }: { rewind: Rewind }) => {
         <div style={{ fontSize: rewind.label.length > 9 ? 120 : 220, fontWeight: 800, color: theme.accentHex, lineHeight: 1 }}>
           {rewind.label}
         </div>
-        {rewind.champions && (
-          <div style={{ fontSize: 56, fontWeight: 800, color: "#facc15" }}>
-            {`Sirius – ${rewind.champions.title.toLowerCase()}`}
-          </div>
-        )}
         {rewind.perfectSeason && (
           <div style={{ fontSize: 56, fontWeight: 800, color: "#facc15" }}>
             {`Perfekt säsong: ${rewind.perfectSeason.matches} av ${rewind.perfectSeason.matches} bortamatcher`}

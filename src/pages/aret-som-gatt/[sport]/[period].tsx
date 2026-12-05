@@ -40,11 +40,6 @@ export default function RewindPage() {
   const summary = (
     <>
       <p className="text-xl font-semibold">{rewind.label} i korthet</p>
-      {rewind.champions && (
-        <p className={`text-lg font-black uppercase tracking-wide ${CHAMPIONS_GOLD}`}>
-          Sirius – {rewind.champions.title.toLowerCase()}
-        </p>
-      )}
       {rewind.perfectSeason && (
         <p className={`text-lg font-black uppercase tracking-wide ${CHAMPIONS_GOLD}`}>Perfekt säsong</p>
       )}
