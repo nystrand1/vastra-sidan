@@ -133,7 +133,10 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
       content: (
         <>
           <Lead>Du följde med på</Lead>
-          <Big theme={theme}>{plural(rewind.trips, "bortaresa", "bortaresor")}</Big>
+          {/* "bortaresor" alone is wider than a phone card at full size */}
+          <Big theme={theme} long>
+            {plural(rewind.trips, "bortaresa", "bortaresor")}
+          </Big>
           <Note>med Västra Sidan.</Note>
         </>
       )
