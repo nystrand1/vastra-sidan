@@ -1,4 +1,4 @@
-import { MembershipType, StripePaymentStatus, type Prisma } from "~/generated/prisma/client";
+import { MembershipType, Sport, StripePaymentStatus, type Prisma } from "~/generated/prisma/client";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, createTRPCRouter } from "~/server/api/trpc";
@@ -20,6 +20,7 @@ import {
   getEventParticipantById
 } from "~/server/utils/admin/getEventParticipantById";
 import { adminEventFormatter, getEvents } from "~/server/utils/admin/getEvents";
+import { getRewindTrips, getSiriusMatchCandidates, linkTrip } from "~/server/utils/admin/rewindTrips";
 import {
   releaseExpiredSeatHolds,
   withFreeSeat
@@ -61,6 +62,20 @@ export type AdminUserProfile = Prisma.UserGetPayload<{
 }>;
 
 export const adminRouter = createTRPCRouter({
+  /** Past trips and how the rewind sees them (match, sport), for fixing unmatched ones. */
+  getRewindTrips: adminProcedure.query(({ ctx }) => getRewindTrips(ctx.prisma)),
+  getSiriusMatchCandidates: adminProcedure
+    .input(z.object({ eventId: z.string() }))
+    .query(({ ctx, input }) => getSiriusMatchCandidates(ctx.prisma, input.eventId)),
+  linkTrip: adminProcedure
+    .input(
+      z.object({
+        eventId: z.string(),
+        siriusMatchId: z.string().nullable(),
+        sport: z.nativeEnum(Sport).nullable()
+      })
+    )
+    .mutation(({ ctx, input }) => linkTrip(ctx.prisma, input)),
   getEvents: adminProcedure.query(async () => {
     const events = await getEvents();
     return events.map(adminEventFormatter);
