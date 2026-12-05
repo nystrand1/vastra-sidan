@@ -13,7 +13,10 @@ const goals = (value: string) => (value === "" ? null : Number(value));
 
 const parseRow = (row: HTMLElement, competition: BandyCompetition): SiriusMatchInput => {
   const id = row.getAttribute("wire:key")!.replace("listkamp_", "");
-  const xData = row.querySelectorAll("div").find((d) => d.getAttribute("x-data")?.includes("timestamp"))?.getAttribute("x-data");
+  const xData = row
+    .querySelectorAll("div")
+    .find((d) => d.getAttribute("wire:key")?.startsWith("mc_mini_") && d.hasAttribute("x-data"))
+    ?.getAttribute("x-data");
   const divs = row.querySelectorAll("div");
   const time = divs.map((d) => d.text.trim()).find((t) => /^\d{1,2}:\d{2}$/.test(t));
   const team = (side: "H" | "B") =>
@@ -23,9 +26,14 @@ const parseRow = (row: HTMLElement, competition: BandyCompetition): SiriusMatchI
   if (!xData || !time || !homeTeam || !awayTeam) {
     throw new Error(`Profixio: could not read match ${id}`);
   }
+  // A renamed field must fail loudly: read as empty, it would overwrite stored dates and scores
   // Midnight Swedish time on the match day, as a unix timestamp
-  const day = formatInTimeZone(Number(field(xData, "timestamp")) * 1000, TIME_ZONE, "yyyy-MM-dd");
-  const hasResult = field(xData, "hasResult") === "true";
+  const timestamp = field(xData, "timestamp");
+  if (!/^[1-9]\d*$/.test(timestamp)) throw new Error(`Profixio: no timestamp for match ${id}`);
+  const day = formatInTimeZone(Number(timestamp) * 1000, TIME_ZONE, "yyyy-MM-dd");
+  const result = field(xData, "hasResult");
+  if (result !== "true" && result !== "false") throw new Error(`Profixio: no hasResult for match ${id}`);
+  const hasResult = result === "true";
   const homeGoals = hasResult ? goals(field(xData, "homegoals")) : null;
   const awayGoals = hasResult ? goals(field(xData, "awaygoals")) : null;
   const isPlayoff = divs.some((d) => d.classList.contains("font-bold") && d.classList.contains("text-gray-600"));

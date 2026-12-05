@@ -52,6 +52,12 @@ describe("bandy matches from Profixio", () => {
     expect(() => parseProfixioTeamPage("<html></html>", elitserien)).toThrow();
   });
 
+  it("throws rather than store a wrong date or score when Profixio renames a field", () => {
+    const page = readFixture("profixio-team.html");
+    expect(() => parseProfixioTeamPage(page.replaceAll("timestamp:", "starttime:"), elitserien)).toThrow(/timestamp/);
+    expect(() => parseProfixioTeamPage(page.replaceAll("hasResult:", "played:"), elitserien)).toThrow(/hasResult/);
+  });
+
   it("fetches the classic team page of each configured competition", async () => {
     profixioTeamPage("17893", "1447886", readFixture("profixio-team.html"));
 

@@ -1,5 +1,6 @@
 import { fromZonedTime } from "date-fns-tz";
 import { CompetitionType, Sport } from "~/generated/prisma/client";
+import { featureFlags } from "~/utils/featureFlags";
 
 export interface FootballCompetition {
   /** TheSportsDB league id */
@@ -119,3 +120,10 @@ export const isRewindOpen = (id: RewindId, now: Date, isAdmin: boolean): boolean
   const rewind = findRewind(id);
   return !!rewind && (isAdmin || rewind.opensAt <= now);
 };
+
+/**
+ * Whether someone may see a rewind: users once the feature is on and the rewind has opened; admins
+ * every configured rewind, even with the feature off, to check it before launch.
+ */
+export const canSeeRewind = (id: RewindId, now: Date, isAdmin: boolean): boolean =>
+  (featureFlags.ENABLE_REWIND || isAdmin) && isRewindOpen(id, now, isAdmin);

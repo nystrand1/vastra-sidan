@@ -64,10 +64,14 @@ type HeldSeat = Prisma.ParticipantGetPayload<{ include: typeof heldSeatInclude }
 const heldSeats = async (prisma: PrismaClient, where: Prisma.ParticipantWhereInput): Promise<HeldSeat[]> => {
   const seats = await prisma.participant.findMany({
     where: {
-      ...where,
-      cancellationDate: null,
-      stripePayments: { some: { status: StripePaymentStatus.SUCCEEDED } },
-      event: { date: { lte: new Date() } }
+      AND: [
+        where,
+        {
+          cancellationDate: null,
+          stripePayments: { some: { status: StripePaymentStatus.SUCCEEDED } },
+          event: { date: { lte: new Date() } }
+        }
+      ]
     },
     include: heldSeatInclude
   });

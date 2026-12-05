@@ -1,4 +1,5 @@
 import { type inferRouterOutputs } from "@trpc/server";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { Role, Sport } from "~/generated/prisma/browser";
@@ -104,6 +105,12 @@ export default function AdminRewind() {
         <p className="text-sm">
           Resor utan match eller sport räknas inte i någon återblick. Välj matchen, eller bara sporten för en resa som
           saknar match (t.ex. Europa). Matcher och kopplingar uppdateras varje natt.
+        </p>
+        <p className="text-sm">
+          <Link href="/aret-som-gatt" className="underline">
+            Förhandsgranska Året som gått
+          </Link>{" "}
+          (admins ser alla återblickar, även innan de öppnar för medlemmar).
         </p>
         <div className="flex items-center gap-2">
           <Checkbox id="only-unmatched" checked={onlyUnmatched} onCheckedChange={(c) => setOnlyUnmatched(c === true)} />

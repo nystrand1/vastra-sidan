@@ -6,6 +6,7 @@ import { RewindDeck } from "~/components/rewind/RewindDeck";
 import { ShareButton } from "~/components/rewind/ShareButton";
 import { formatNumber, plural } from "~/components/rewind/copy";
 import { REWIND_THEMES, sportFromSlug } from "~/components/rewind/theme";
+import { Role } from "~/generated/prisma/browser";
 import { api } from "~/utils/api";
 import { useAppSession } from "~/utils/authClient";
 import { featureFlags } from "~/utils/featureFlags";
@@ -17,19 +18,21 @@ export default function RewindPage() {
   const sport = typeof router.query.sport === "string" ? sportFromSlug(router.query.sport) : null;
   const period = typeof router.query.period === "string" ? router.query.period : "";
   const validPeriod = /^\d{4}(-\d{2})?$/.test(period);
+  // Admins see rewinds with the feature off, to check them before launch
+  const allowed = featureFlags.ENABLE_REWIND || user?.role === Role.ADMIN;
 
   const { data: rewind, error } = api.user.getRewind.useQuery(
     { sport: sport!, period },
     {
-      enabled: featureFlags.ENABLE_REWIND && featureFlags.ENABLE_LOGIN && !!user && !!sport && validPeriod,
+      enabled: featureFlags.ENABLE_LOGIN && allowed && !!user && !!sport && validPeriod,
       retry: false
     }
   );
 
-  if (!featureFlags.ENABLE_REWIND || !featureFlags.ENABLE_LOGIN) return <Error statusCode={404} />;
+  if (!featureFlags.ENABLE_LOGIN) return <Error statusCode={404} />;
   if (!router.isReady || isPending) return <p className="text-center">Laddar...</p>;
-  if (!user) return <LoginPage />;
-  if (!sport || !validPeriod || error?.data?.code === "NOT_FOUND") return <Error statusCode={404} />;
+  if (!user) return featureFlags.ENABLE_REWIND ? <LoginPage /> : <Error statusCode={404} />;
+  if (!allowed || !sport || !validPeriod || error?.data?.code === "NOT_FOUND") return <Error statusCode={404} />;
   if (error) return <p className="text-center">Något gick fel. Försök igen senare.</p>;
   if (!rewind) return <p className="text-center">Laddar...</p>;
 

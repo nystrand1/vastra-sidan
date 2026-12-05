@@ -6,9 +6,8 @@ import { REWIND_THEMES } from "~/components/rewind/theme";
 import { Role } from "~/generated/prisma/client";
 import { auth, toAppSession } from "~/server/auth";
 import { prisma } from "~/server/db";
-import { isRewindOpen } from "~/server/utils/rewind/config";
+import { canSeeRewind } from "~/server/utils/rewind/config";
 import { getRewind, type Rewind } from "~/server/utils/user/getRewind";
-import { featureFlags } from "~/utils/featureFlags";
 import { rewindIdSchema } from "~/utils/zodSchemas";
 
 export const runtime = "nodejs";
@@ -84,7 +83,7 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   const id = rewindIdSchema.safeParse({ sport: params.get("sport"), period: params.get("period") });
-  if (!featureFlags.ENABLE_REWIND || !id.success || !isRewindOpen(id.data, new Date(), session.user.role === Role.ADMIN)) {
+  if (!id.success || !canSeeRewind(id.data, new Date(), session.user.role === Role.ADMIN)) {
     return new Response("Hittades inte", { status: 404, headers: PRIVATE });
   }
 

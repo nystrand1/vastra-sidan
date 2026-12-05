@@ -57,7 +57,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export const fetchFootballMatches = async ({
   seasons = currentSeasons(),
-  delayMs = env.THESPORTSDB_DELAY_MS
+  // Scripts run with SKIP_ENV_VALIDATION, which skips env.mjs's defaults
+  delayMs = env.THESPORTSDB_DELAY_MS ?? 2100
 }: { seasons?: string[]; delayMs?: number } = {}): Promise<SiriusMatchInput[]> => {
   const matches: SiriusMatchInput[] = [];
   const competitions = FOOTBALL_COMPETITIONS.filter((c) => seasons.includes(c.season));
@@ -67,7 +68,7 @@ export const fetchFootballMatches = async ({
       if (!first) await sleep(delayMs);
       first = false;
       const url = new URL(
-        `https://www.thesportsdb.com/api/v1/json/${env.THESPORTSDB_API_KEY}/eventsround.php`
+        `https://www.thesportsdb.com/api/v1/json/${env.THESPORTSDB_API_KEY ?? "123"}/eventsround.php`
       );
       url.search = new URLSearchParams({
         id: competition.leagueId,
@@ -85,6 +86,11 @@ export const fetchFootballMatches = async ({
         }
       }
     }
+  }
+  // Sirius plays every season it's asked for, so nothing at all means an outage, a restricted key or
+  // a renamed team: fail (and reach Sentry) instead of quietly reporting 0
+  if (competitions.length > 0 && matches.length === 0) {
+    throw new Error(`TheSportsDB: no Sirius matches in ${seasons.join(", ")}`);
   }
   return matches;
 };

@@ -30,7 +30,8 @@ export const findMatchForEvent = (
   const latest = addHours(event.date, LINK_WINDOW_HOURS);
   return (
     matches
-      .filter((m) => m.opponent === opponent && m.kickoff >= event.date && m.kickoff <= latest)
+      // Trips are away trips: a home match the same weekend (Hammarby and Västerås play both sports) never fits
+      .filter((m) => !m.siriusHome && m.opponent === opponent && m.kickoff >= event.date && m.kickoff <= latest)
       .sort((a, b) => a.kickoff.getTime() - b.kickoff.getTime())[0] ?? null
   );
 };

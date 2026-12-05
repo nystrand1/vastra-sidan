@@ -1,6 +1,7 @@
 import Error from "next/error";
 import Link from "next/link";
 import { REWIND_THEMES } from "~/components/rewind/theme";
+import { Role } from "~/generated/prisma/browser";
 import { api } from "~/utils/api";
 import { useAppSession } from "~/utils/authClient";
 import { featureFlags } from "~/utils/featureFlags";
@@ -8,15 +9,16 @@ import LoginPage from "../loggain";
 
 export default function RewindIndex() {
   const { user, isPending } = useAppSession();
+  // Admins see rewinds with the feature off, to check them before launch
+  const allowed = featureFlags.ENABLE_REWIND || user?.role === Role.ADMIN;
   const { data: rewinds } = api.user.getAvailableRewinds.useQuery(undefined, {
-    enabled: featureFlags.ENABLE_REWIND && featureFlags.ENABLE_LOGIN && !!user
+    enabled: featureFlags.ENABLE_LOGIN && !!user && allowed
   });
 
-  if (!featureFlags.ENABLE_REWIND || !featureFlags.ENABLE_LOGIN) {
-    return <Error statusCode={404} />;
-  }
+  if (!featureFlags.ENABLE_LOGIN) return <Error statusCode={404} />;
   if (isPending) return <p className="text-center">Laddar...</p>;
-  if (!user) return <LoginPage />;
+  if (!user) return featureFlags.ENABLE_REWIND ? <LoginPage /> : <Error statusCode={404} />;
+  if (!allowed) return <Error statusCode={404} />;
   if (!rewinds) return <p className="text-center">Laddar...</p>;
 
   return (
