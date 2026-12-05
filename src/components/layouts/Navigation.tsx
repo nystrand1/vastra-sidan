@@ -1,16 +1,83 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Role } from "~/generated/prisma/browser";
+import { useClickOutside } from "~/hooks/useClickOutside";
 import { type AppSession } from "~/utils/appSession";
 import { authClient, useAppSession } from "~/utils/authClient";
 import { featureFlags } from "~/utils/featureFlags";
 import { Button } from "../ui/button";
 
-interface UserMenuProps {
+type NavLink = { href: string; label: string; external?: boolean; show?: boolean };
+
+const visible = (links: NavLink[]) => links.filter((link) => link.show !== false);
+
+/** Always inline on desktop. */
+const primaryLinks: NavLink[] = visible([
+  { href: "/bortaresor", label: "Bortaresor", show: featureFlags.ENABLE_AWAYGAMES },
+  { href: "/nyheter", label: "Nyheter" },
+  { href: "/bortaguiden", label: "Bortaguiden" },
+  { href: "/kronikor", label: "Krönikor" }
+]);
+
+/** Inline from xl; behind "Mer" on smaller desktop screens. */
+const moreLinks: NavLink[] = visible([
+  { href: "/sasongforsasong", label: "Säsong för säsong" },
+  { href: "https://forum.vastrasidan.se", label: "Forum", external: true },
+  { href: "https://iksirius.github.io/index.html", label: "Sånger", external: true },
+  { href: "/omoss", label: "Om oss" }
+]);
+
+interface NavItemProps {
+  link: NavLink;
   className?: string;
+  onClick?: () => void;
 }
+
+const NavItem = ({ link, className, onClick }: NavItemProps) => (
+  <Link
+    prefetch={false}
+    href={link.href}
+    className={className}
+    onClick={onClick}
+    {...(link.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+  >
+    {link.label}
+  </Link>
+);
+
+const MoreMenu = () => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useClickOutside(ref, () => setOpen(false));
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="hover:text-gray-200"
+      >
+        Mer ▾
+      </button>
+      {open && (
+        <ul className="absolute left-0 top-8 z-50 w-48 rounded-lg bg-gray-700 py-1 shadow">
+          {moreLinks.map((link) => (
+            <li key={link.href}>
+              <NavItem
+                link={link}
+                onClick={() => setOpen(false)}
+                className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 /** Signed in, and allowed to see the account menu: everyone with login on, else admins only. */
 const showsAccountMenu = (user: AppSession["user"] | null): user is AppSession["user"] =>
   !!user && (featureFlags.ENABLE_LOGIN || user.role === Role.ADMIN);
@@ -23,12 +90,31 @@ const useSignOut = () => {
   };
 };
 
-const UserMenu = ({ className }: UserMenuProps) => {
+const userMenuItemClass =
+  "block w-full px-4 py-2 text-left text-sm text-gray-200 hover:bg-gray-600 hover:text-white";
+
+interface UserMenuProps {
+  className?: string;
+  /** Called when an item is picked, so the menu can close. */
+  onNavigate: () => void;
+}
+
+const UserMenu = ({ className, onNavigate }: UserMenuProps) => {
   const { user } = useAppSession();
   const signOut = useSignOut();
+  const accountLinks: NavLink[] = visible([
+    {
+      href: "/mina-medlemskap",
+      label: "Mina medlemskap",
+      show: featureFlags.ENABLE_MEMBERSHIPS && featureFlags.ENABLE_LOGIN
+    },
+    { href: "/mina-bussresor", label: "Mina bussresor", show: featureFlags.ENABLE_LOGIN },
+    { href: "/admin", label: "Admin", show: user?.role === Role.ADMIN },
+    { href: "/konto", label: "Konto", show: featureFlags.ENABLE_LOGIN }
+  ]);
   return (
     <div
-      className={`z-50 my-4 hidden list-none divide-y divide-gray-600 rounded-lg bg-gray-700 text-base shadow md:block ${className || ""}`}
+      className={`z-50 my-4 w-56 list-none divide-y divide-gray-600 rounded-lg bg-gray-700 text-base shadow ${className || ""}`}
       id="user-dropdown"
     >
       <div className="px-4 py-3">
@@ -48,57 +134,23 @@ const UserMenu = ({ className }: UserMenuProps) => {
           </>
         )}
       </div>
-      <ul
-        className="divide-ybg-gray-700 divide-gray-600 rounded-b-lg shadow"
-        aria-labelledby="user-menu-button"
-      >
-        {featureFlags.ENABLE_MEMBERSHIPS && featureFlags.ENABLE_LOGIN && (
-          <li>
-            <Link prefetch={false}
-              href="/mina-medlemskap"
-              className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
-            >
-              Mina medlemskap
-            </Link>
+      <ul className="rounded-b-lg" aria-labelledby="user-menu-button">
+        {accountLinks.map((link) => (
+          <li key={link.href}>
+            <NavItem link={link} onClick={onNavigate} className={userMenuItemClass} />
           </li>
-        )}
-        {featureFlags.ENABLE_LOGIN && (
-          <li>
-            <Link prefetch={false}
-              href="/mina-bussresor"
-              className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
-            >
-              Mina bussresor
-            </Link>
-          </li>
-        )}
-        {user?.role === Role.ADMIN && (
-          <li>
-            <Link prefetch={false}
-              href="/admin"
-              className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
-            >
-              Admin
-            </Link>
-          </li>
-        )}
-        {featureFlags.ENABLE_LOGIN && (
-          <li>
-            <Link prefetch={false}
-              href="/konto"
-              className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
-            >
-              Konto
-            </Link>
-          </li>
-        )}
+        ))}
         <li>
-          <p
-            onClick={signOut}
-            className="block rounded-b-lg px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
+          <button
+            type="button"
+            onClick={async () => {
+              onNavigate();
+              await signOut();
+            }}
+            className={`${userMenuItemClass} rounded-b-lg`}
           >
             Logga ut
-          </p>
+          </button>
         </li>
       </ul>
     </div>
@@ -110,11 +162,15 @@ export const Navigation = () => {
   const [openUserMenu, setOpenUserMenu] = useState(false);
   const { user } = useAppSession();
   const router = useRouter();
-  const signOut = useSignOut();
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  useClickOutside(userMenuRef, () => setOpenUserMenu(false));
+  // The hamburger panel sits inside the nav bar, so any press below the bar closes it
+  const navRef = useRef<HTMLElement>(null);
+  useClickOutside(navRef, () => setOpen(false));
   // "?" until the profile has a name, so the menu (and "Logga ut") is always reachable
   const initials = `${user?.firstName[0] ?? ""}${user?.lastName[0] ?? ""}` || "?";
   return (
-    <nav className="fixed z-50 w-full border-gray-200 bg-gray-900">
+    <nav ref={navRef} className="fixed z-50 w-full border-gray-200 bg-gray-900">
       <div className="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between p-4">
         <Link prefetch={false} href="/" className="flex items-center">
           <div className="relative mr-3 h-8 w-8">
@@ -128,86 +184,71 @@ export const Navigation = () => {
             Västra Sidan
           </span>
         </Link>
-        <div className="ml-10 hidden flex-1 flex-row space-x-4 md:flex">
-          <Link prefetch={false} className="hover:text-gray-200" href="/bortaresor">
-            Bortaresor
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/nyheter">
-            Nyheter
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/bortaguiden">
-            Bortaguiden
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/kronikor">
-            Krönikor
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/sasongforsasong">
-            Säsong för säsong
-          </Link>
-          <Link prefetch={false}
-            className="hover:text-gray-200"
-            href="https://forum.vastrasidan.se"
-            target="_blank"
-          >
-            Forum
-          </Link>
-          <Link prefetch={false}
-            className="hover:text-gray-200"
-            href="https://iksirius.github.io/index.html"
-            target="_blank"
-          >
-            Sånger
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/omoss">
-            Om oss
-          </Link>
+        <div className="ml-10 hidden flex-1 flex-row items-center space-x-4 whitespace-nowrap lg:flex">
+          {primaryLinks.map((link) => (
+            <NavItem key={link.href} link={link} className="hover:text-gray-200" />
+          ))}
+          {moreLinks.map((link) => (
+            <NavItem key={link.href} link={link} className="hidden hover:text-gray-200 xl:inline" />
+          ))}
+          <div className="xl:hidden">
+            <MoreMenu />
+          </div>
         </div>
-        <div className="flex items-center md:order-2">
+        <div className="flex items-center lg:order-2">
           {!user?.isMember && featureFlags.ENABLE_MEMBERSHIPS && (
             <Button asChild>
               <Link prefetch={false}
                 href="/bli-medlem"
-                className="!mb-0 mr-3 hidden md:flex md:items-center"
+                className="!mb-0 mr-3 hidden lg:flex lg:items-center"
               >
                 <p>Bli medlem</p>
               </Link>
             </Button>
           )}
           {!user && featureFlags.ENABLE_LOGIN && (
-            <>
-              <Button className="!mb-0 mr-3 hidden md:block">
-                <Link prefetch={false} href="/skapakonto">
-                  <p>Skapa konto</p>
-                </Link>
-              </Button>
-              <Button
-                className="!mb-0 mr-3"
-                onClick={async (e) => {
-                  e.preventDefault();
-                  await router.push("/loggain");
-                }}
-              >
-                <p>Logga in</p>
-              </Button>
-            </>
+            <Button
+              className="!mb-0 mr-3"
+              onClick={async (e) => {
+                e.preventDefault();
+                await router.push("/loggain");
+              }}
+            >
+              <p>Logga in</p>
+            </Button>
           )}
           {showsAccountMenu(user) && (
-            <div
-              onClick={() => setOpenUserMenu(!openUserMenu)}
-              className="relative mr-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-blue-900 p-5 hover:bg-blue-800"
-            >
-              <p className="font-bold">
+            <div ref={userMenuRef} className="relative mr-3">
+              <button
+                type="button"
+                id="user-menu-button"
+                aria-label="Kontomeny"
+                aria-expanded={openUserMenu}
+                onClick={() => {
+                  setOpenUserMenu(!openUserMenu);
+                  setOpen(false);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-900 p-5 font-bold hover:bg-blue-800"
+              >
                 {initials}
-              </p>
-              {openUserMenu && <UserMenu className="absolute right-0 top-8" />}
+              </button>
+              {openUserMenu && (
+                <UserMenu
+                  className="absolute right-0 top-8"
+                  onNavigate={() => setOpenUserMenu(false)}
+                />
+              )}
             </div>
           )}
           <button
-            onClick={() => setOpen(!open)}
+            onClick={() => {
+              setOpen(!open);
+              setOpenUserMenu(false);
+            }}
             type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg p-2 text-sm text-gray-400 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600 md:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg p-2 text-sm text-gray-400 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600 lg:hidden"
             aria-controls="navbar-user"
-            aria-expanded="false"
+            aria-expanded={open}
           >
             <span className="sr-only">Öppna huvudmenyn</span>
             <svg
@@ -222,7 +263,7 @@ export const Navigation = () => {
           </button>
         </div>
         <div
-          className={`w-full items-center justify-between md:order-1 md:hidden md:w-auto ${open ? "" : "hidden"}`}
+          className={`w-full items-center justify-between lg:order-1 lg:hidden lg:w-auto ${open ? "" : "hidden"}`}
           id="navbar-user"
         >
           <ul
@@ -233,7 +274,7 @@ export const Navigation = () => {
               <li>
                 <Link prefetch={false}
                   href="/bli-medlem"
-                  className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
+                  className="block rounded py-4 pl-3 pr-4 text-white lg:p-0"
                 >
                   Bli medlem
                 </Link>
@@ -242,159 +283,16 @@ export const Navigation = () => {
             <li>
               <Link prefetch={false}
                 href="/medlem/glomt-lank"
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
+                className="block rounded py-4 pl-3 pr-4 text-white lg:p-0"
               >
                 Hämta medlemskap
               </Link>
             </li>
-            {featureFlags.ENABLE_AWAYGAMES && (
-              <li className="divide-y divide-gray-100">
-                <Link prefetch={false}
-                  className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                  href="/bortaresor"
-                >
-                  Bortaresor
-                </Link>
+            {[...primaryLinks, ...moreLinks].map((link) => (
+              <li key={link.href}>
+                <NavItem link={link} className="block rounded py-4 pl-3 pr-4 text-white lg:p-0" />
               </li>
-            )}
-            <li className="divide-y divide-gray-100">
-              <Link prefetch={false}
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                href="/nyheter"
-              >
-                Nyheter
-              </Link>
-            </li>
-            <li className="divide-y divide-gray-100">
-              <Link prefetch={false}
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                href="/kronikor"
-              >
-                Krönikor
-              </Link>
-            </li>
-            <li className="divide-y divide-gray-100">
-              <Link prefetch={false}
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                href="/bortaguiden"
-              >
-                Bortaguiden
-              </Link>
-            </li>
-            <li className="divide-y divide-gray-100">
-              <Link prefetch={false}
-                href="/sasongforsasong"
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                aria-current="page"
-              >
-                Säsong för säsong
-              </Link>
-            </li>
-            <li className="divide-y divide-gray-100">
-              <Link prefetch={false}
-                href="https://forum.vastrasidan.se"
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                aria-current="page"
-              >
-                Forum
-              </Link>
-            </li>
-            <li className="divide-y divide-gray-100">
-              <Link prefetch={false}
-                href="https://iksirius.github.io/index.html"
-                target="_blank"
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                aria-current="page"
-              >
-                Sånger
-              </Link>
-            </li>
-            <li className="divide-y divide-gray-100">
-              <Link prefetch={false}
-                href="/omoss"
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                aria-current="page"
-              >
-                Om oss
-              </Link>
-            </li>
-            {!user && featureFlags.ENABLE_LOGIN && (
-              <li className="divide-y divide-gray-100">
-                <Link prefetch={false}
-                  href="/loggain"
-                  className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                >
-                  Logga in
-                </Link>
-              </li>
-            )}
-            {!user && featureFlags.ENABLE_LOGIN && (
-              <li className="divide-y divide-gray-100">
-                <Link prefetch={false}
-                  href="/skapakonto"
-                  className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                  aria-current="page"
-                >
-                  Skapa konto
-                </Link>
-              </li>
-            )}
-            {showsAccountMenu(user) && (
-              <>
-                {featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_MEMBERSHIPS && (
-                  <li>
-                    <Link prefetch={false}
-                      href="/mina-medlemskap"
-                      className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                      aria-current="page"
-                    >
-                      Mina medlemskap
-                    </Link>
-                  </li>
-                )}
-                {user.role === Role.ADMIN && (
-                  <li>
-                    <Link prefetch={false}
-                      href="/admin"
-                      className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                    >
-                      Admin
-                    </Link>
-                  </li>
-                )}
-                {featureFlags.ENABLE_LOGIN && (
-                  <>
-                    <li>
-                      <Link prefetch={false}
-                        href="/mina-bussresor"
-                        className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                        aria-current="page"
-                      >
-                        Mina bussresor
-                      </Link>
-                    </li>
-                    <li>
-                      <Link prefetch={false}
-                        href="/konto"
-                        className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                        aria-current="page"
-                      >
-                        Konto
-                      </Link>
-                    </li>
-                  </>
-                )}
-                <li>
-                  <div
-                    onClick={signOut}
-                    className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
-                    aria-current="page"
-                  >
-                    Logga ut
-                  </div>
-                </li>
-              </>
-            )}
+            ))}
           </ul>
         </div>
       </div>
