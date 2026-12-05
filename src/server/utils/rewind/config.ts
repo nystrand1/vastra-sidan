@@ -101,3 +101,21 @@ export const periodRange = ({ sport, period }: RewindId): { from: Date; to: Date
 /** "2026" for football, "Säsongen 2025/26" for bandy. */
 export const periodLabel = ({ sport, period }: RewindId): string =>
   sport === Sport.FOTBOLL ? period : `Säsongen ${period.replace("-", "/")}`;
+
+/**
+ * The rewinds that exist, and when each opens to users. Football opens once Allsvenskan is over,
+ * bandy after the Elitserien final (set the date once it's known). Admins see them before.
+ */
+export const REWINDS: (RewindId & { opensAt: Date })[] = [
+  { sport: Sport.FOTBOLL, period: "2026", opensAt: new Date("2026-12-01T00:00:00+01:00") },
+  { sport: Sport.BANDY, period: "2025-26", opensAt: new Date("2026-03-15T00:00:00+01:00") }
+];
+
+const findRewind = ({ sport, period }: RewindId) =>
+  REWINDS.find((r) => r.sport === sport && r.period === period);
+
+/** Whether a rewind can be shown: configured, and open (admins: any configured rewind). */
+export const isRewindOpen = (id: RewindId, now: Date, isAdmin: boolean): boolean => {
+  const rewind = findRewind(id);
+  return !!rewind && (isAdmin || rewind.opensAt <= now);
+};

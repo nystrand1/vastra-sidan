@@ -1,10 +1,31 @@
+import { TRPCError } from "@trpc/server";
+import { Role } from "~/generated/prisma/client";
 import { createTRPCRouter, userProcedure } from "~/server/api/trpc";
+import { REWINDS, isRewindOpen, periodLabel, type RewindId } from "~/server/utils/rewind/config";
+import { getRewind } from "~/server/utils/user/getRewind";
+import { featureFlags } from "~/utils/featureFlags";
 import { getMyMemberships } from "~/server/utils/user/getMyMemberships";
 import { getMyBookings } from "~/server/utils/user/getMyBookings";
 import { getProfilePrefill } from "~/server/utils/user/getProfilePrefill";
-import { profileSchema } from "~/utils/zodSchemas";
+import { profileSchema, rewindIdSchema } from "~/utils/zodSchemas";
+
+const rewindOpenFor = (id: RewindId, role: Role) =>
+  featureFlags.ENABLE_REWIND && isRewindOpen(id, new Date(), role === Role.ADMIN);
 
 export const userRouter = createTRPCRouter({
+  /** The rewinds the user can open, newest first. */
+  getAvailableRewinds: userProcedure.query(({ ctx }) =>
+    [...REWINDS]
+      .sort((a, b) => b.opensAt.getTime() - a.opensAt.getTime())
+      .filter((r) => rewindOpenFor(r, ctx.session.user.role))
+      .map(({ sport, period }) => ({ sport, period, label: periodLabel({ sport, period }) }))
+  ),
+  getRewind: userProcedure.input(rewindIdSchema).query(({ ctx, input }) => {
+    if (!rewindOpenFor(input, ctx.session.user.role)) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Året som gått hittades inte" });
+    }
+    return getRewind(ctx.prisma, ctx.session.user.email, input);
+  }),
   getMyBookings: userProcedure.query(({ ctx }) => getMyBookings(ctx.prisma, ctx.session.user.email)),
   getMyMemberships: userProcedure.query(({ ctx }) =>
     getMyMemberships(ctx.prisma, ctx.session.user.email)
