@@ -61,6 +61,15 @@ describe("linking trips to matches", () => {
     expect((await eventById(event.id)).siriusMatchId).toBeNull();
   });
 
+  it("does not link an away trip to a Sirius home match", async () => {
+    const event = await createEvent({ name: "Hammarby - 26 december", departure });
+    await createSiriusMatch({ opponent: teamKey("Hammarby"), siriusHome: true, kickoff: addHours(departure, 4) });
+
+    await linkEventsToMatches(prisma);
+
+    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: null, sport: null });
+  });
+
   it("never changes a manually linked trip", async () => {
     const event = await createEvent({ name: "Hammarby - 26 december", departure });
     await createSiriusMatch({ opponent: teamKey("Hammarby"), kickoff: addHours(departure, 4) });

@@ -81,4 +81,9 @@ describe("football matches from TheSportsDB", () => {
       expect.objectContaining({ competition: "Svenska Cupen", competitionType: "CUP", season: "2025-2026" })
     ]);
   });
+
+  it("throws when the requested seasons have no Sirius match at all", async () => {
+    // Every round answers { events: null }: an outage, a restricted key or a renamed team
+    await expect(fetch2026()).rejects.toThrow(/no Sirius matches/);
+  });
 });

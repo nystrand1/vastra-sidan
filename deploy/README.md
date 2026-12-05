@@ -602,9 +602,10 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
 4. **Check `/admin/rewind`** for trips without a match (European games, a trip with an odd name)
    or without a known distance. Pick the match or just the sport there. A distance comes from the
    table in `src/server/utils/rewind/distances.ts`: add new opponents' arenas there.
-5. **Launch.** Set `NEXT_PUBLIC_ENABLE_REWIND=true` (Production variable) and redeploy; the flag is
-   inlined at build time. Users see a rewind once its `opensAt` has passed. Admins see every
-   configured rewind early, to check it.
+5. **Check, then launch.** Admins can open every configured rewind at `/aret-som-gatt` (linked from
+   `/admin/rewind`) even with the flag off, so check the decks first. Then set
+   `NEXT_PUBLIC_ENABLE_REWIND=true` (Production variable) and redeploy; the flag is inlined at
+   build time. Users see a rewind once the flag is on and its `opensAt` has passed.
 
 **Once a season** (in `src/server/utils/rewind/config.ts`):
 

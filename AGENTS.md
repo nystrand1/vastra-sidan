@@ -150,7 +150,7 @@ Feature flags are controlled via `NEXT_PUBLIC_*` environment variables and acces
 - `ENABLE_LOGIN` — User login functionality
 - `ENABLE_AWAYGAMES` — Away game trip bookings
 - `ENABLE_ANALYTICS` — Google Analytics
-- `ENABLE_REWIND` — "Året som gått", the yearly rewind (needs `ENABLE_LOGIN`)
+- `ENABLE_REWIND` — "Året som gått", the yearly rewind (needs `ENABLE_LOGIN`; admins see it even when off)
 
 ### Rewind ("Året som gått")
 
