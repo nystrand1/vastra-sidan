@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { isSirius, opponentFromEventName, teamKey } from "~/server/utils/rewind/teams";
+
+describe("team names", () => {
+  it("gives the same key to every spelling of a club", () => {
+    expect(teamKey("Djurgården")).toBe(teamKey("Djurgaarden"));
+    expect(teamKey("IFK Göteborg")).toBe(teamKey("IFK Gothenburg"));
+    expect(teamKey("Malmö FF")).toBe(teamKey("Malmo FF"));
+    expect(teamKey("Edsbyn")).toBe(teamKey("Edsbyns IF Bandyförening"));
+    expect(teamKey("Villa Lidköping")).toBe(teamKey("Villa-Lidköping BK"));
+    expect(teamKey("Häcken")).toBe(teamKey("Hacken"));
+    expect(teamKey("Öster")).toBe(teamKey("Osters IF"));
+    expect(teamKey("Hammarby")).toBe(teamKey("Hammarby IF"));
+    expect(teamKey("Broberg/Söderhamn")).toBe(teamKey("Broberg/Söderhamn BIF"));
+    expect(teamKey("AIK")).not.toBe(teamKey("GAIS"));
+    expect(teamKey("Västerås SK")).not.toBe(teamKey("TB Västerås"));
+  });
+
+  it("recognises Sirius in both sources", () => {
+    expect(isSirius("Sirius")).toBe(true);
+    expect(isSirius("IK Sirius")).toBe(true);
+    expect(isSirius("Hammarby IF")).toBe(false);
+  });
+
+  it("reads the opponent from an event name built by the WordPress sync", () => {
+    expect(opponentFromEventName("Hammarby - 26 december")).toBe("Hammarby");
+    expect(opponentFromEventName("Villa-Lidköping - 07 november")).toBe("Villa-Lidköping");
+  });
+});
