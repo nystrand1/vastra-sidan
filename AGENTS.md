@@ -148,6 +148,7 @@ Feature flags are controlled via `NEXT_PUBLIC_*` environment variables and acces
 
 - `ENABLE_MEMBERSHIPS` — Membership signup/management
 - `ENABLE_LOGIN` — User login functionality
+- `ENABLE_ACCOUNT_LINKS` — Whether the nav and confirmation emails point people to sign in/up (defaults on; only `"false"` turns it off). Off with login on, accounts work only for those given `/skapakonto` or `/loggain`
 - `ENABLE_AWAYGAMES` — Away game trip bookings
 - `ENABLE_ANALYTICS` — Google Analytics
 - `ENABLE_REWIND` — "Året som gått", the yearly rewind (needs `ENABLE_LOGIN`; admins see it even when off)

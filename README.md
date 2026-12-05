@@ -33,6 +33,7 @@ Several features are gated behind `NEXT_PUBLIC_*` environment flags (see `src/ut
 
 - `NEXT_PUBLIC_ENABLE_MEMBERSHIPS` — membership signup/management
 - `NEXT_PUBLIC_ENABLE_LOGIN` — user login
+- `NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS` — set to `false` to hide "Logga in"/"Skapa konto" and the emails' account link while login stays on, so only people given `/skapakonto` or `/loggain` find accounts (defaults to shown)
 - `NEXT_PUBLIC_ENABLE_AWAYGAMES` — away-game trip bookings
 - `NEXT_PUBLIC_ENABLE_ANALYTICS` — Google Analytics
 - `NEXT_PUBLIC_ENABLE_REWIND` — "Året som gått", the yearly rewind of a user's away trips (needs login)

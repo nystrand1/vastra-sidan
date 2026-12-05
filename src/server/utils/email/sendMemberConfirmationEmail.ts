@@ -25,7 +25,7 @@ export const sendMemberConfirmationEmail = async (
         memberUrl,
         membershipType: membership.type,
         memberImageUrl: membership.imageUrl,
-        showAccountLink: featureFlags.ENABLE_LOGIN,
+        showAccountLink: featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_ACCOUNT_LINKS,
         accountUrl: `${env.WEBSITE_URL}/loggain`
       })
     )

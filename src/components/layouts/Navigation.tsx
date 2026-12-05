@@ -15,6 +15,9 @@ interface UserMenuProps {
 const showsAccountMenu = (user: AppSession["user"] | null): user is AppSession["user"] =>
   !!user && (featureFlags.ENABLE_LOGIN || user.role === Role.ADMIN);
 
+/** Signed-out visitors are pointed to sign in and sign up only once accounts are launched. */
+const advertisesAccounts = featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_ACCOUNT_LINKS;
+
 const useSignOut = () => {
   const router = useRouter();
   return async () => {
@@ -183,7 +186,7 @@ export const Navigation = () => {
               </Link>
             </Button>
           )}
-          {!user && featureFlags.ENABLE_LOGIN && (
+          {!user && advertisesAccounts && (
             <>
               <Button className="!mb-0 mr-3 hidden md:block">
                 <Link prefetch={false} href="/skapakonto">
@@ -328,7 +331,7 @@ export const Navigation = () => {
                 Om oss
               </Link>
             </li>
-            {!user && featureFlags.ENABLE_LOGIN && (
+            {!user && advertisesAccounts && (
               <li className="divide-y divide-gray-100">
                 <Link prefetch={false}
                   href="/loggain"
@@ -338,7 +341,7 @@ export const Navigation = () => {
                 </Link>
               </li>
             )}
-            {!user && featureFlags.ENABLE_LOGIN && (
+            {!user && advertisesAccounts && (
               <li className="divide-y divide-gray-100">
                 <Link prefetch={false}
                   href="/skapakonto"
