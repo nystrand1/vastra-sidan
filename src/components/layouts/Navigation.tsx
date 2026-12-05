@@ -109,6 +109,7 @@ const UserMenu = ({ className, onNavigate }: UserMenuProps) => {
       show: featureFlags.ENABLE_MEMBERSHIPS && featureFlags.ENABLE_LOGIN
     },
     { href: "/mina-bussresor", label: "Mina bussresor", show: featureFlags.ENABLE_LOGIN },
+    { href: "/aret-som-gatt", label: "Året som gått", show: featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_REWIND },
     { href: "/admin", label: "Admin", show: user?.role === Role.ADMIN },
     { href: "/konto", label: "Konto", show: featureFlags.ENABLE_LOGIN }
   ]);

@@ -1,0 +1,57 @@
+import Error from "next/error";
+import Link from "next/link";
+import { useRouter } from "next/router";
+import { rewindCards } from "~/components/rewind/RewindCards";
+import { RewindDeck } from "~/components/rewind/RewindDeck";
+import { formatNumber, plural } from "~/components/rewind/copy";
+import { REWIND_THEMES, sportFromSlug } from "~/components/rewind/theme";
+import { api } from "~/utils/api";
+import { useAppSession } from "~/utils/authClient";
+import { featureFlags } from "~/utils/featureFlags";
+import LoginPage from "../../loggain";
+
+export default function RewindPage() {
+  const router = useRouter();
+  const { user, isPending } = useAppSession();
+  const sport = typeof router.query.sport === "string" ? sportFromSlug(router.query.sport) : null;
+  const period = typeof router.query.period === "string" ? router.query.period : "";
+  const validPeriod = /^\d{4}(-\d{2})?$/.test(period);
+
+  const { data: rewind, error } = api.user.getRewind.useQuery(
+    { sport: sport!, period },
+    {
+      enabled: featureFlags.ENABLE_REWIND && featureFlags.ENABLE_LOGIN && !!user && !!sport && validPeriod,
+      retry: false
+    }
+  );
+
+  if (!featureFlags.ENABLE_REWIND || !featureFlags.ENABLE_LOGIN) return <Error statusCode={404} />;
+  if (!router.isReady || isPending) return <p className="text-center">Laddar...</p>;
+  if (!user) return <LoginPage />;
+  if (!sport || !validPeriod || error?.data?.code === "NOT_FOUND") return <Error statusCode={404} />;
+  if (error) return <p className="text-center">Något gick fel. Försök igen senare.</p>;
+  if (!rewind) return <p className="text-center">Laddar...</p>;
+
+  const theme = REWIND_THEMES[sport];
+  const summary = (
+    <>
+      <p className="text-xl font-semibold">{rewind.label} i korthet</p>
+      <ul className="space-y-2 text-2xl font-bold">
+        <li>{plural(rewind.trips, "bortaresa", "bortaresor")}</li>
+        {rewind.km !== null && <li>{formatNumber(rewind.km)} km</li>}
+        {rewind.hours !== null && <li>{plural(rewind.hours, "timme", "timmar")} på vägen</li>}
+        <li>{plural(rewind.points, "poäng", "poäng")} för Sirius</li>
+      </ul>
+      <p className="text-white/80">Tack för att du reste med Västra Sidan!</p>
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link href="/aret-som-gatt" className="text-sm text-white/80 hover:text-white">
+        ← Året som gått
+      </Link>
+      <RewindDeck cards={rewindCards(rewind, theme, summary)} theme={theme} />
+    </div>
+  );
+}
