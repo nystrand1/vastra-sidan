@@ -1,11 +1,27 @@
 /** Club-form words that say nothing about which club it is ("Hammarby IF" = "Hammarby"). */
-const FORM_WORDS = new Set(["if", "ik", "bk", "ff", "bif", "bandyforening"]);
+const FORM_WORDS = new Set(["if", "ik", "is", "bk", "ff", "aif", "bif", "bandyforening"]);
 
 /** Spellings that still differ once normalised, mapped to one key. Add new ones as they turn up. */
 const ALIASES: Record<string, string> = {
+  // Football
   "ifk gothenburg": "ifk goteborg",
+  osters: "oster",
+  halmstads: "halmstad",
+  djurgardens: "djurgarden",
+  "ifk norrkoping": "norrkoping",
+  "gif sundsvall": "sundsvall",
+  helsingborgs: "helsingborg",
+  // Västerås SK plays both sports; TB Västerås stays its own club
+  "vasteras sk": "vasteras",
+  vsk: "vasteras",
+  // Bandy
   edsbyns: "edsbyn",
-  osters: "oster"
+  sandviken: "sandvikens aik",
+  sandvikens: "sandvikens aik",
+  bollnas: "bollnas goif",
+  "bollnas goif bf": "bollnas goif",
+  gripen: "gripen trollhattan",
+  vanersborg: "ifk vanersborg"
 };
 
 /**

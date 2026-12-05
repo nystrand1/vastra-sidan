@@ -1,0 +1,310 @@
+import { addDays, subHours } from "date-fns";
+import { describe, expect, it } from "vitest";
+import {
+  CompetitionType,
+  type Sport,
+  StripePaymentStatus,
+  StripeRefundStatus
+} from "~/generated/prisma/client";
+import { type RewindId } from "~/server/utils/rewind/config";
+import { teamKey } from "~/server/utils/rewind/teams";
+import { getRewind } from "~/server/utils/user/getRewind";
+import { prisma } from "../helpers/db";
+import { createEvent, createSiriusMatch, participantInput } from "../helpers/factories";
+import { bookAndPay } from "../helpers/flows";
+import { publicCaller } from "../helpers/caller";
+
+const FOOTBALL_2026: RewindId = { sport: "FOTBOLL", period: "2026" };
+const rewind = (email: string, id: RewindId = FOOTBALL_2026) => getRewind(prisma, email, id);
+
+let n = 0;
+
+/** A past away trip to `opponent`, linked to its match. */
+const trip = async ({
+  sport = "FOTBOLL",
+  opponent = "Degerfors",
+  kickoff = new Date("2026-05-10T13:00:00Z"),
+  siriusGoals = 2 as number | null,
+  opponentGoals = 1 as number | null,
+  competitionType = CompetitionType.LEAGUE as CompetitionType,
+  description = "Avgång från UKK",
+  linked = true
+}: {
+  sport?: Sport;
+  opponent?: string;
+  kickoff?: Date;
+  siriusGoals?: number | null;
+  opponentGoals?: number | null;
+  competitionType?: CompetitionType;
+  description?: string;
+  linked?: boolean;
+} = {}) => {
+  const event = await createEvent({ name: `${opponent} - ${++n} maj`, description, departure: subHours(kickoff, 5) });
+  const match = await createSiriusMatch({
+    sport,
+    competitionType,
+    kickoff,
+    homeTeam: opponent,
+    awayTeam: "Sirius",
+    siriusHome: false,
+    opponent: teamKey(opponent),
+    siriusGoals,
+    opponentGoals
+  });
+  if (linked) {
+    await prisma.vastraEvent.update({ where: { id: event.id }, data: { siriusMatchId: match.id, sport } });
+  }
+  return { event, busId: event.buses[0]!.id, match };
+};
+
+/** A paid seat held by `email`, straight in the database. */
+const seat = async (
+  { event, busId }: { event: { id: string }; busId: string },
+  email: string,
+  {
+    payment = StripePaymentStatus.SUCCEEDED as StripePaymentStatus,
+    cancelled = false,
+    refunded = false,
+    createdAt = undefined as Date | undefined
+  } = {}
+) => {
+  const participant = await prisma.participant.create({
+    data: {
+      name: "Resenär",
+      email,
+      phone: "0700000000",
+      eventId: event.id,
+      busId,
+      payAmount: 300,
+      cancellationDate: cancelled ? new Date() : null,
+      ...(createdAt && { createdAt })
+    }
+  });
+  const stripePayment = await prisma.stripePayment.create({
+    data: {
+      stripePaymentId: `pi_rewind_${++n}`,
+      amount: 30000,
+      status: payment,
+      payerEmail: email,
+      participants: { connect: { id: participant.id } }
+    }
+  });
+  if (refunded) {
+    await prisma.stripeRefund.create({
+      data: {
+        stripeRefundId: `re_rewind_${n}`,
+        amount: 30000,
+        status: StripeRefundStatus.REFUNDED,
+        participantId: participant.id,
+        originalPaymentId: stripePayment.id
+      }
+    });
+  }
+  return participant;
+};
+
+describe("which trips count", () => {
+  it("counts each trip once, even with several seats on it", async () => {
+    const t = await trip();
+    await seat(t, "a@x.se");
+    await seat(t, "a@x.se");
+
+    expect((await rewind("a@x.se")).trips).toBe(1);
+  });
+
+  it("counts a seat stored with another email case", async () => {
+    await seat(await trip(), "B@X.se");
+
+    expect((await rewind("b@x.se")).trips).toBe(1);
+  });
+
+  it("counts a seat transferred to me and not one I transferred away", async () => {
+    const event = await createEvent({ name: "Kalmar - 1 juni", departure: addDays(new Date(), 10) });
+    const busId = event.buses[0]!.id;
+    const { participants } = await bookAndPay(event.id, [participantInput(busId, { email: "from@x.se" })]);
+    await publicCaller().eventPayment.transferBooking({
+      token: participants[0]!.cancellationToken!,
+      firstName: "Till",
+      lastName: "Någon",
+      email: "to@x.se",
+      phone: "0701111111",
+      consent: true
+    });
+    const kickoff = new Date("2026-06-01T15:00:00Z");
+    const match = await createSiriusMatch({ opponent: teamKey("Kalmar"), kickoff });
+    await prisma.vastraEvent.update({
+      where: { id: event.id },
+      data: { date: subHours(kickoff, 6), siriusMatchId: match.id, sport: "FOTBOLL" }
+    });
+
+    expect((await rewind("to@x.se")).trips).toBe(1);
+    expect((await rewind("from@x.se")).trips).toBe(0);
+  });
+
+  it("leaves out cancelled, refunded, unpaid and payer-only seats", async () => {
+    await seat(await trip(), "me@x.se", { cancelled: true });
+    await seat(await trip(), "me@x.se", { refunded: true });
+    await seat(await trip(), "me@x.se", { payment: StripePaymentStatus.CREATED });
+    // A friend's seat I paid for
+    const friends = await trip();
+    const friend = await seat(friends, "friend@x.se");
+    await prisma.stripePayment.updateMany({
+      where: { participants: { some: { id: friend.id } } },
+      data: { payerEmail: "me@x.se" }
+    });
+
+    expect((await rewind("me@x.se")).trips).toBe(0);
+  });
+
+  it("leaves out a trip with no match and no sport", async () => {
+    await seat(await trip({ linked: false }), "me@x.se");
+
+    expect((await rewind("me@x.se")).trips).toBe(0);
+  });
+
+  it("leaves out a trip that hasn't left yet", async () => {
+    await seat(await trip({ kickoff: addDays(new Date(), 3) }), "me@x.se");
+
+    expect((await rewind("me@x.se", { sport: "FOTBOLL", period: String(addDays(new Date(), 3).getFullYear()) })).trips).toBe(0);
+  });
+
+  it("counts a trip with an admin-set sport and no match, without results", async () => {
+    const t = await trip({ linked: false, opponent: "Degerfors" });
+    await prisma.vastraEvent.update({ where: { id: t.event.id }, data: { sport: "FOTBOLL", matchLinkedManually: true } });
+    await seat(t, "me@x.se");
+
+    const r = await rewind("me@x.se");
+
+    expect(r).toMatchObject({ trips: 1, km: 474, points: 0, record: { won: 0, drawn: 0, lost: 0 } });
+  });
+
+  it("puts a bandy trip in the season it was played, not the calendar year", async () => {
+    await seat(await trip({ sport: "BANDY", opponent: "Edsbyn", kickoff: new Date("2025-11-20T18:00:00Z") }), "me@x.se");
+    await seat(await trip({ sport: "BANDY", opponent: "Vetlanda", kickoff: new Date("2026-02-03T18:00:00Z") }), "me@x.se");
+    await seat(await trip({ sport: "BANDY", opponent: "Edsbyn", kickoff: new Date("2026-10-16T17:00:00Z") }), "me@x.se");
+
+    expect((await rewind("me@x.se", { sport: "BANDY", period: "2025-26" })).trips).toBe(2);
+    expect((await rewind("me@x.se", { sport: "BANDY", period: "2026-27" })).trips).toBe(1);
+    expect((await rewind("me@x.se")).trips).toBe(0);
+  });
+});
+
+describe("stats", () => {
+  it("gives football 3/1/0 points on league games only", async () => {
+    await seat(await trip({ siriusGoals: 2, opponentGoals: 0 }), "me@x.se");
+    await seat(await trip({ siriusGoals: 1, opponentGoals: 1 }), "me@x.se");
+    await seat(await trip({ siriusGoals: 0, opponentGoals: 3 }), "me@x.se");
+    await seat(await trip({ siriusGoals: 2, opponentGoals: 1, competitionType: CompetitionType.CUP }), "me@x.se");
+
+    const r = await rewind("me@x.se");
+
+    expect(r.points).toBe(4);
+    expect(r.record).toEqual({ won: 2, drawn: 1, lost: 1 });
+    expect(r.goals).toEqual({ scored: 5, conceded: 5 });
+  });
+
+  it("gives bandy 2/1/0 points on league games only", async () => {
+    const kickoff = new Date("2026-01-10T15:00:00Z");
+    await seat(await trip({ sport: "BANDY", kickoff, siriusGoals: 5, opponentGoals: 2 }), "me@x.se");
+    await seat(await trip({ sport: "BANDY", kickoff, siriusGoals: 3, opponentGoals: 3 }), "me@x.se");
+    await seat(await trip({ sport: "BANDY", kickoff, siriusGoals: 6, opponentGoals: 5, competitionType: CompetitionType.PLAYOFF }), "me@x.se");
+
+    const r = await rewind("me@x.se", { sport: "BANDY", period: "2025-26" });
+
+    expect(r.points).toBe(3);
+    expect(r.record).toEqual({ won: 2, drawn: 1, lost: 0 });
+  });
+
+  it("adds round-trip kilometres and hours at 75 km/h", async () => {
+    await seat(await trip({ opponent: "Degerfors" }), "me@x.se");
+    await seat(await trip({ opponent: "Degerfors" }), "me@x.se");
+
+    const r = await rewind("me@x.se");
+
+    expect(r.km).toBe(948);
+    expect(r.hours).toBe(13);
+    expect(r.longestTrip).toEqual({ opponent: "Degerfors", city: "Degerfors", km: 474 });
+    expect(r.topOpponent).toEqual({ opponent: "Degerfors", trips: 2 });
+  });
+
+  it("counts a trip with an unknown opponent without kilometres", async () => {
+    await seat(await trip({ opponent: "Okänt FK" }), "me@x.se");
+
+    const r = await rewind("me@x.se");
+
+    expect(r).toMatchObject({ trips: 1, km: null, hours: null, tripsMissingDistance: 1, longestTrip: null });
+  });
+
+  it("finds the biggest win and the trips per month", async () => {
+    await seat(await trip({ opponent: "Kalmar", kickoff: new Date("2026-04-12T13:00:00Z"), siriusGoals: 4, opponentGoals: 0 }), "me@x.se");
+    await seat(await trip({ opponent: "Malmö FF", kickoff: new Date("2026-04-26T13:00:00Z"), siriusGoals: 1, opponentGoals: 0 }), "me@x.se");
+    await seat(await trip({ opponent: "Halmstad", kickoff: new Date("2026-08-09T13:00:00Z"), siriusGoals: 0, opponentGoals: 0 }), "me@x.se");
+
+    const r = await rewind("me@x.se");
+
+    expect(r.biggestWin).toEqual({ opponent: "Kalmar", siriusGoals: 4, opponentGoals: 0, date: new Date("2026-04-12T13:00:00Z") });
+    expect(r.perMonth).toEqual([0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0]);
+    expect(r.topOpponent).toBeNull();
+  });
+
+  it("compares Sirius' away win rate with me and overall", async () => {
+    await seat(await trip({ siriusGoals: 2, opponentGoals: 0 }), "me@x.se");
+    // Away games I didn't travel to
+    await trip({ siriusGoals: 0, opponentGoals: 1 });
+    await trip({ siriusGoals: 0, opponentGoals: 1 });
+    await trip({ siriusGoals: 3, opponentGoals: 0 });
+
+    expect((await rewind("me@x.se")).luckyCharm).toEqual({ withYou: 1, overall: 0.5 });
+  });
+
+  it("ranks me among this year's travellers", async () => {
+    const trips = await Promise.all([trip(), trip(), trip()]);
+    for (const t of trips) await seat(t, "me@x.se");
+    await seat(trips[0]!, "two@x.se");
+    await seat(trips[1]!, "two@x.se");
+    for (const email of ["c@x.se", "d@x.se", "e@x.se"]) await seat(trips[2]!, email);
+
+    expect((await rewind("me@x.se")).topPercent).toBe(20);
+    expect((await rewind("two@x.se")).topPercent).toBe(40);
+    expect((await rewind("c@x.se")).topPercent).toBeNull();
+  });
+
+  it("counts bus and train trips, how early I book, and my first trip", async () => {
+    const first = await trip({ kickoff: new Date("2024-06-01T13:00:00Z") });
+    await seat(first, "me@x.se");
+    const bus = await trip({ kickoff: new Date("2026-05-10T13:00:00Z") });
+    await seat(bus, "me@x.se", { createdAt: new Date("2026-04-30T08:00:00Z") });
+    const train = await trip({ kickoff: new Date("2026-06-10T13:00:00Z"), description: "Vi åker tåg från Uppsala C" });
+    await seat(train, "me@x.se", { createdAt: new Date("2026-06-06T08:00:00Z") });
+
+    const r = await rewind("me@x.se");
+
+    expect(r.transport).toEqual({ bus: 1, train: 1 });
+    expect(r.medianDaysBookedAhead).toBe(7);
+    expect(r.firstTrip).toEqual({ eventName: first.event.name, date: first.event.date });
+  });
+
+  it("returns zeros and nulls for a user with no trips", async () => {
+    expect(await rewind("nobody@x.se")).toEqual({
+      sport: "FOTBOLL",
+      period: "2026",
+      label: "2026",
+      trips: 0,
+      km: 0,
+      hours: 0,
+      tripsMissingDistance: 0,
+      points: 0,
+      record: { won: 0, drawn: 0, lost: 0 },
+      goals: { scored: 0, conceded: 0 },
+      biggestWin: null,
+      longestTrip: null,
+      topOpponent: null,
+      perMonth: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      luckyCharm: null,
+      topPercent: null,
+      transport: { bus: 0, train: 0 },
+      medianDaysBookedAhead: null,
+      firstTrip: null
+    });
+  });
+});

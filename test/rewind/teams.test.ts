@@ -16,6 +16,30 @@ describe("team names", () => {
     expect(teamKey("Västerås SK")).not.toBe(teamKey("TB Västerås"));
   });
 
+  it("gives WordPress' short names and the sources' long names the same key", () => {
+    const same: [string, string][] = [
+      ["Halmstad", "Halmstads BK"],
+      ["Mjällby", "Mjällby AIF"],
+      ["Örgryte", "Örgryte IS"],
+      ["Djurgården", "Djurgårdens IF"],
+      ["Norrköping", "IFK Norrköping"],
+      ["Sundsvall", "GIF Sundsvall"],
+      ["Helsingborg", "Helsingborgs IF"],
+      ["Västerås", "Västerås SK"],
+      ["VSK", "Västerås SK"],
+      ["Sandviken", "Sandvikens AIK"],
+      ["Bollnäs", "Bollnäs GOIF BF"],
+      ["Gripen", "Gripen Trollhättan BK"],
+      ["Vänersborg", "IFK Vänersborg"],
+      ["Boltic", "IF Boltic"],
+      ["Åby/Tjureda", "Åby/Tjureda IF"],
+      ["Frillesås", "Frillesås BK"]
+    ];
+    for (const [short, long] of same) {
+      expect(teamKey(short), `${short} / ${long}`).toBe(teamKey(long));
+    }
+  });
+
   it("recognises Sirius in both sources", () => {
     expect(isSirius("Sirius")).toBe(true);
     expect(isSirius("IK Sirius")).toBe(true);
