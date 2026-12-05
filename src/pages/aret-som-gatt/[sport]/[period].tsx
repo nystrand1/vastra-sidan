@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { rewindCards } from "~/components/rewind/RewindCards";
 import { RewindDeck } from "~/components/rewind/RewindDeck";
+import { ShareButton } from "~/components/rewind/ShareButton";
 import { formatNumber, plural } from "~/components/rewind/copy";
 import { REWIND_THEMES, sportFromSlug } from "~/components/rewind/theme";
 import { api } from "~/utils/api";
@@ -43,6 +44,7 @@ export default function RewindPage() {
         <li>{plural(rewind.points, "poäng", "poäng")} för Sirius</li>
       </ul>
       <p className="text-white/80">Tack för att du reste med Västra Sidan!</p>
+      {rewind.trips > 0 && <ShareButton sport={rewind.sport} period={rewind.period} />}
     </>
   );
 

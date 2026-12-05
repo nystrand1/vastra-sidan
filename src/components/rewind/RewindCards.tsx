@@ -44,7 +44,7 @@ const MonthChart = ({ rewind, theme }: { rewind: RewindData; theme: RewindTheme 
               position="top"
               fill="#ffffff"
               fontSize={12}
-              formatter={(value: unknown) => (value ? String(value) : "")}
+              formatter={(value: unknown) => (typeof value === "number" && value > 0 ? String(value) : "")}
             />
           </Bar>
         </BarChart>

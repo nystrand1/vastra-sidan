@@ -24,9 +24,9 @@ const trip = async ({
   sport = "FOTBOLL",
   opponent = "Degerfors",
   kickoff = new Date("2026-05-10T13:00:00Z"),
-  siriusGoals = 2 as number | null,
-  opponentGoals = 1 as number | null,
-  competitionType = CompetitionType.LEAGUE as CompetitionType,
+  siriusGoals = 2,
+  opponentGoals = 1,
+  competitionType = CompetitionType.LEAGUE,
   description = "Avgång från UKK",
   linked = true
 }: {
@@ -62,11 +62,11 @@ const seat = async (
   { event, busId }: { event: { id: string }; busId: string },
   email: string,
   {
-    payment = StripePaymentStatus.SUCCEEDED as StripePaymentStatus,
+    payment = StripePaymentStatus.SUCCEEDED,
     cancelled = false,
     refunded = false,
-    createdAt = undefined as Date | undefined
-  } = {}
+    createdAt
+  }: { payment?: StripePaymentStatus; cancelled?: boolean; refunded?: boolean; createdAt?: Date } = {}
 ) => {
   const participant = await prisma.participant.create({
     data: {
@@ -260,9 +260,9 @@ describe("stats", () => {
   it("ranks me among this year's travellers", async () => {
     const trips = await Promise.all([trip(), trip(), trip()]);
     for (const t of trips) await seat(t, "me@x.se");
-    await seat(trips[0]!, "two@x.se");
-    await seat(trips[1]!, "two@x.se");
-    for (const email of ["c@x.se", "d@x.se", "e@x.se"]) await seat(trips[2]!, email);
+    await seat(trips[0], "two@x.se");
+    await seat(trips[1], "two@x.se");
+    for (const email of ["c@x.se", "d@x.se", "e@x.se"]) await seat(trips[2], email);
 
     expect((await rewind("me@x.se")).topPercent).toBe(20);
     expect((await rewind("two@x.se")).topPercent).toBe(40);
