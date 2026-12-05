@@ -1,12 +1,82 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Role } from "~/generated/prisma/browser";
+import { useClickOutside } from "~/hooks/useClickOutside";
 import { type AppSession } from "~/utils/appSession";
 import { authClient, useAppSession } from "~/utils/authClient";
 import { featureFlags } from "~/utils/featureFlags";
 import { Button } from "../ui/button";
+
+type NavLink = { href: string; label: string; external?: boolean; show?: boolean };
+
+const visible = (links: NavLink[]) => links.filter((link) => link.show !== false);
+
+/** Always inline on desktop. */
+const primaryLinks: NavLink[] = visible([
+  { href: "/bortaresor", label: "Bortaresor", show: featureFlags.ENABLE_AWAYGAMES },
+  { href: "/nyheter", label: "Nyheter" },
+  { href: "/bortaguiden", label: "Bortaguiden" },
+  { href: "/kronikor", label: "Krönikor" }
+]);
+
+/** Inline from xl; behind "Mer" on smaller desktop screens. */
+const moreLinks: NavLink[] = visible([
+  { href: "/sasongforsasong", label: "Säsong för säsong" },
+  { href: "https://forum.vastrasidan.se", label: "Forum", external: true },
+  { href: "https://iksirius.github.io/index.html", label: "Sånger", external: true },
+  { href: "/omoss", label: "Om oss" }
+]);
+
+interface NavItemProps {
+  link: NavLink;
+  className?: string;
+  onClick?: () => void;
+}
+
+const NavItem = ({ link, className, onClick }: NavItemProps) => (
+  <Link
+    prefetch={false}
+    href={link.href}
+    className={className}
+    onClick={onClick}
+    {...(link.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+  >
+    {link.label}
+  </Link>
+);
+
+const MoreMenu = () => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useClickOutside(ref, () => setOpen(false));
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="hover:text-gray-200"
+      >
+        Mer ▾
+      </button>
+      {open && (
+        <ul className="absolute left-0 top-8 z-50 w-48 rounded-lg bg-gray-700 py-1 shadow">
+          {moreLinks.map((link) => (
+            <li key={link.href}>
+              <NavItem
+                link={link}
+                onClick={() => setOpen(false)}
+                className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 interface UserMenuProps {
   className?: string;
@@ -128,39 +198,16 @@ export const Navigation = () => {
             Västra Sidan
           </span>
         </Link>
-        <div className="ml-10 hidden flex-1 flex-row space-x-4 md:flex">
-          <Link prefetch={false} className="hover:text-gray-200" href="/bortaresor">
-            Bortaresor
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/nyheter">
-            Nyheter
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/bortaguiden">
-            Bortaguiden
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/kronikor">
-            Krönikor
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/sasongforsasong">
-            Säsong för säsong
-          </Link>
-          <Link prefetch={false}
-            className="hover:text-gray-200"
-            href="https://forum.vastrasidan.se"
-            target="_blank"
-          >
-            Forum
-          </Link>
-          <Link prefetch={false}
-            className="hover:text-gray-200"
-            href="https://iksirius.github.io/index.html"
-            target="_blank"
-          >
-            Sånger
-          </Link>
-          <Link prefetch={false} className="hover:text-gray-200" href="/omoss">
-            Om oss
-          </Link>
+        <div className="ml-10 hidden flex-1 flex-row items-center space-x-4 whitespace-nowrap md:flex">
+          {primaryLinks.map((link) => (
+            <NavItem key={link.href} link={link} className="hover:text-gray-200" />
+          ))}
+          {moreLinks.map((link) => (
+            <NavItem key={link.href} link={link} className="hidden hover:text-gray-200 xl:inline" />
+          ))}
+          <div className="xl:hidden">
+            <MoreMenu />
+          </div>
         </div>
         <div className="flex items-center md:order-2">
           {!user?.isMember && featureFlags.ENABLE_MEMBERSHIPS && (
@@ -175,11 +222,6 @@ export const Navigation = () => {
           )}
           {!user && featureFlags.ENABLE_LOGIN && (
             <>
-              <Button className="!mb-0 mr-3 hidden md:block">
-                <Link prefetch={false} href="/skapakonto">
-                  <p>Skapa konto</p>
-                </Link>
-              </Button>
               <Button
                 className="!mb-0 mr-3"
                 onClick={async (e) => {
