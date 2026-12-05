@@ -2,5 +2,11 @@ import { setupServer } from "msw/node";
 import { revalidateHandlers } from "./revalidate";
 import { sesHandlers } from "./ses";
 import { stripeHandlers } from "./stripe";
+import { theSportsDbHandlers } from "./theSportsDb";
 
-export const server = setupServer(...stripeHandlers, ...sesHandlers, ...revalidateHandlers);
+export const server = setupServer(
+  ...stripeHandlers,
+  ...sesHandlers,
+  ...revalidateHandlers,
+  ...theSportsDbHandlers
+);
