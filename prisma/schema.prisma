@@ -155,6 +155,56 @@ model VastraEvent {
   refundable       Boolean       @default(true)
   participants     Participant[]
   buses            Bus[]
+  /// The Sirius match this trip went to (no relation at DB level). Set by the daily sync or an admin.
+  siriusMatchId       String?
+  /// Football or bandy: from the linked match, or set by an admin. Never guessed.
+  sport               Sport?
+  /// An admin set the match or sport by hand: the sync leaves this trip alone.
+  matchLinkedManually Boolean @default(false)
+
+  @@index([siriusMatchId])
+}
+
+enum Sport {
+  FOTBOLL
+  BANDY
+}
+
+enum CompetitionType {
+  LEAGUE
+  CUP
+  PLAYOFF
+}
+
+enum MatchSource {
+  THESPORTSDB
+  PROFIXIO
+}
+
+/// Every Sirius match (home and away), synced daily from TheSportsDB (football) and Profixio (bandy).
+model SiriusMatch {
+  id              String          @id @default(cuid())
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  source          MatchSource
+  externalId      String
+  sport           Sport
+  competition     String
+  competitionType CompetitionType
+  /// "2026" for football, "2025/26" for bandy
+  season          String
+  kickoff         DateTime
+  homeTeam        String
+  awayTeam        String
+  venue           String?
+  siriusHome      Boolean
+  /// The opponent's teamKey (src/server/utils/rewind/teams.ts)
+  opponent        String
+  siriusGoals     Int?
+  opponentGoals   Int?
+
+  @@unique([source, externalId])
+  @@index([sport, kickoff])
 }
 
 model Bus {
