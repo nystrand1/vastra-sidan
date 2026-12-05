@@ -72,6 +72,16 @@ const UserMenu = ({ className }: UserMenuProps) => {
             </Link>
           </li>
         )}
+        {featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_REWIND && (
+          <li>
+            <Link prefetch={false}
+              href="/aret-som-gatt"
+              className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
+            >
+              Året som gått
+            </Link>
+          </li>
+        )}
         {user?.role === Role.ADMIN && (
           <li>
             <Link prefetch={false}
@@ -373,6 +383,16 @@ export const Navigation = () => {
                         Mina bussresor
                       </Link>
                     </li>
+                    {featureFlags.ENABLE_REWIND && (
+                      <li>
+                        <Link prefetch={false}
+                          href="/aret-som-gatt"
+                          className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
+                        >
+                          Året som gått
+                        </Link>
+                      </li>
+                    )}
                     <li>
                       <Link prefetch={false}
                         href="/konto"
