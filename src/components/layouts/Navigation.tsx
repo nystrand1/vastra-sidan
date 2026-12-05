@@ -181,7 +181,7 @@ export const Navigation = () => {
             Västra Sidan
           </span>
         </Link>
-        <div className="ml-10 hidden flex-1 flex-row items-center space-x-4 whitespace-nowrap md:flex">
+        <div className="ml-10 hidden flex-1 flex-row items-center space-x-4 whitespace-nowrap lg:flex">
           {primaryLinks.map((link) => (
             <NavItem key={link.href} link={link} className="hover:text-gray-200" />
           ))}
@@ -192,12 +192,12 @@ export const Navigation = () => {
             <MoreMenu />
           </div>
         </div>
-        <div className="flex items-center md:order-2">
+        <div className="flex items-center lg:order-2">
           {!user?.isMember && featureFlags.ENABLE_MEMBERSHIPS && (
             <Button asChild>
               <Link prefetch={false}
                 href="/bli-medlem"
-                className="!mb-0 mr-3 hidden md:flex md:items-center"
+                className="!mb-0 mr-3 hidden lg:flex lg:items-center"
               >
                 <p>Bli medlem</p>
               </Link>
@@ -243,7 +243,7 @@ export const Navigation = () => {
               setOpenUserMenu(false);
             }}
             type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg p-2 text-sm text-gray-400 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600 md:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg p-2 text-sm text-gray-400 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600 lg:hidden"
             aria-controls="navbar-user"
             aria-expanded={open}
           >
@@ -260,7 +260,7 @@ export const Navigation = () => {
           </button>
         </div>
         <div
-          className={`w-full items-center justify-between md:order-1 md:hidden md:w-auto ${open ? "" : "hidden"}`}
+          className={`w-full items-center justify-between lg:order-1 lg:hidden lg:w-auto ${open ? "" : "hidden"}`}
           id="navbar-user"
         >
           <ul
@@ -271,7 +271,7 @@ export const Navigation = () => {
               <li>
                 <Link prefetch={false}
                   href="/bli-medlem"
-                  className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
+                  className="block rounded py-4 pl-3 pr-4 text-white lg:p-0"
                 >
                   Bli medlem
                 </Link>
@@ -280,14 +280,14 @@ export const Navigation = () => {
             <li>
               <Link prefetch={false}
                 href="/medlem/glomt-lank"
-                className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
+                className="block rounded py-4 pl-3 pr-4 text-white lg:p-0"
               >
                 Hämta medlemskap
               </Link>
             </li>
             {[...primaryLinks, ...moreLinks].map((link) => (
               <li key={link.href}>
-                <NavItem link={link} className="block rounded py-4 pl-3 pr-4 text-white md:p-0" />
+                <NavItem link={link} className="block rounded py-4 pl-3 pr-4 text-white lg:p-0" />
               </li>
             ))}
           </ul>
