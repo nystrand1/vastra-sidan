@@ -3,6 +3,7 @@ import Link from "next/link";
 import { type ReactNode } from "react";
 import { Bar, BarChart, LabelList, ResponsiveContainer, XAxis } from "recharts";
 import { type AppRouter } from "~/server/api/root";
+import { REWIND_DISTANCE_FROM, REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { formatNumber, hoursComparison, kmComparison, percent, plural } from "./copy";
 import { MONTH_NAMES, type RewindTheme } from "./theme";
@@ -12,20 +13,36 @@ export type RewindData = inferRouterOutputs<AppRouter>["user"]["getRewind"];
 export interface RewindCard {
   key: string;
   content: ReactNode;
+  /** Small print at the bottom of the card, e.g. what an estimate assumes */
+  footnote?: ReactNode;
 }
 
 /** The card's headline figure. `long` is for names (cities, opponents) that would overflow at full size. */
-const Big = ({ children, theme, long = false }: { children: ReactNode; theme: RewindTheme; long?: boolean }) => (
+const Big = ({
+  children,
+  theme,
+  long = false,
+  accent = theme.accent
+}: {
+  children: ReactNode;
+  theme: RewindTheme;
+  long?: boolean;
+  /** Text colour class, the theme's by default */
+  accent?: string;
+}) => (
   <p
     className={`font-black tracking-tight [overflow-wrap:anywhere] ${
       long ? "text-4xl md:text-6xl" : "text-6xl md:text-8xl"
-    } ${theme.accent}`}
+    } ${accent}`}
   >
     {children}
   </p>
 );
 
 const isLong = (text: string) => text.length > 9;
+
+/** A title is gold, whatever the sport's colours (the share image uses the same #facc15) */
+export const CHAMPIONS_GOLD = "text-yellow-400";
 
 const Lead = ({ children }: { children: ReactNode }) => <p className="text-xl font-semibold md:text-2xl">{children}</p>;
 
@@ -58,8 +75,28 @@ const MonthChart = ({ rewind, theme }: { rewind: RewindData; theme: RewindTheme 
  * gets a single card pointing to the away trips page. `summary` is the last card's content.
  */
 export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: ReactNode): RewindCard[] => {
+  const champions: RewindCard | null = rewind.champions
+    ? {
+        key: "champions",
+        content: (
+          <>
+            <Lead>Sirius vann {rewind.champions.competition}!</Lead>
+            <Big theme={theme} long accent={CHAMPIONS_GOLD}>
+              {rewind.champions.title} {rewind.label}
+            </Big>
+            <Note>
+              {rewind.points > 0
+                ? `Du var med och såg ${formatNumber(rewind.points)} av guldlagets ${plural(rewind.champions.seasonPoints, "poäng", "poäng")}.`
+                : "Tack för att du stöttade guldlaget!"}
+            </Note>
+          </>
+        )
+      }
+    : null;
+
   if (rewind.trips === 0) {
     return [
+      ...(champions ? [champions] : []),
       {
         key: "empty",
         content: (
@@ -109,6 +146,13 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
               <Big theme={theme}>{formatNumber(rewind.km)} km</Big>
               {kmComparison(rewind.km) && <Note>Det är {kmComparison(rewind.km)}.</Note>}
             </>
+          ),
+          footnote: (
+            <>
+              Uppskattat vägavstånd tur och retur från {REWIND_DISTANCE_FROM} till arenan.
+              {rewind.tripsMissingDistance > 0 &&
+                ` ${plural(rewind.tripsMissingDistance, "resa", "resor")} saknar avstånd och räknas inte.`}
+            </>
           )
         }
       : null,
@@ -121,7 +165,8 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
               <Big theme={theme}>{plural(rewind.hours, "timme", "timmar")}</Big>
               {hoursComparison(rewind.hours) && <Note>{hoursComparison(rewind.hours)}</Note>}
             </>
-          )
+          ),
+          footnote: `Baserat på en snitthastighet på ${REWIND_KM_PER_HOUR} km/h, utan pauser.`
         }
       : null,
     rewind.record.won + rewind.record.drawn + rewind.record.lost > 0
@@ -262,6 +307,7 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
           )
         }
       : null,
+    champions,
     { key: "summary", content: summary }
   ];
   return cards.filter((card): card is RewindCard => card !== null);

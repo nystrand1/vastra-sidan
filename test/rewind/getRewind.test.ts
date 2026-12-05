@@ -304,7 +304,29 @@ describe("stats", () => {
       topPercent: null,
       transport: { bus: 0, train: 0 },
       medianDaysBookedAhead: null,
-      firstTrip: null
+      firstTrip: null,
+      champions: { title: "Svenska mästare", competition: "Allsvenskan", seasonPoints: 0 }
     });
+  });
+
+  it("adds up the champions' league points over the whole season, home games too", async () => {
+    const played = { kickoff: new Date("2026-06-01T15:00:00Z") };
+    await createSiriusMatch({ ...played, siriusHome: true, homeTeam: "Sirius", awayTeam: "AIK", siriusGoals: 2, opponentGoals: 0 });
+    await createSiriusMatch({ ...played, siriusGoals: 1, opponentGoals: 1 });
+    await createSiriusMatch({ ...played, siriusGoals: 0, opponentGoals: 3 });
+    // Not counted: a cup win, an unplayed match, last season's win
+    await createSiriusMatch({ ...played, competition: "Svenska Cupen", competitionType: CompetitionType.CUP });
+    await createSiriusMatch({ kickoff: new Date("2026-11-30T15:00:00Z"), siriusGoals: null, opponentGoals: null });
+    await createSiriusMatch({ kickoff: new Date("2025-10-01T15:00:00Z"), season: "2025" });
+
+    expect((await rewind("nobody@x.se")).champions).toEqual({
+      title: "Svenska mästare",
+      competition: "Allsvenskan",
+      seasonPoints: 4
+    });
+  });
+
+  it("has no champions card for a season Sirius didn't win", async () => {
+    expect((await rewind("nobody@x.se", { sport: "BANDY", period: "2025-26" })).champions).toBeNull();
   });
 });

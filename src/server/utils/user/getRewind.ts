@@ -9,14 +9,13 @@ import {
   type VastraEvent
 } from "~/generated/prisma/client";
 import { participantRefundState } from "~/server/utils/refunds";
-import { periodLabel, periodRange, type RewindId } from "~/server/utils/rewind/config";
+import { findRewind, periodLabel, periodRange, type RewindId } from "~/server/utils/rewind/config";
 import { oneWayKm } from "~/server/utils/rewind/distances";
 import { opponentFromEventName, teamKey } from "~/server/utils/rewind/teams";
 import { normaliseEmail } from "~/utils/email";
+import { REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
 import { isTrainEvent } from "~/utils/transport";
 
-/** Average speed for travel time, bus and train alike. */
-const KM_PER_HOUR = 75;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TIME_ZONE = "Europe/Stockholm";
 
@@ -47,6 +46,8 @@ export interface Rewind {
   medianDaysBookedAhead: number | null;
   /** The user's first trip on record, any sport */
   firstTrip: { eventName: string; date: Date } | null;
+  /** The title Sirius won that period, with the league points it took over the whole season (home games too) */
+  champions: { title: string; competition: string; seasonPoints: number } | null;
 }
 
 const heldSeatInclude = {
@@ -220,6 +221,26 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
   const withYou = winRate(trips.flatMap((t) => (t.match ? [t.match] : [])));
   const overall = winRate(awayMatches);
 
+  const championsConfig = findRewind(id)?.champions;
+  const champions = championsConfig
+    ? {
+        ...championsConfig,
+        seasonPoints: (
+          await prisma.siriusMatch.findMany({
+            where: {
+              sport: id.sport,
+              competition: championsConfig.competition,
+              competitionType: CompetitionType.LEAGUE,
+              kickoff: { gte: from, lt: to }
+            }
+          })
+        ).reduce((sum, match) => {
+          const result = resultOf(match);
+          return result ? sum + POINTS[id.sport][result] : sum;
+        }, 0)
+      }
+    : null;
+
   const first = [...mySeats].sort((a, b) => a.event.date.getTime() - b.event.date.getTime())[0];
 
   return {
@@ -228,7 +249,7 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     label: periodLabel(id),
     trips: trips.length,
     km: totalKm,
-    hours: totalKm === null ? null : Math.round(totalKm / KM_PER_HOUR),
+    hours: totalKm === null ? null : Math.round(totalKm / REWIND_KM_PER_HOUR),
     tripsMissingDistance,
     points,
     record,
@@ -241,6 +262,7 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     topPercent: await topPercentFor(prisma, id, trips),
     transport,
     medianDaysBookedAhead: median(daysAhead),
-    firstTrip: first ? { eventName: first.event.name, date: first.event.date } : null
+    firstTrip: first ? { eventName: first.event.name, date: first.event.date } : null,
+    champions
   };
 };

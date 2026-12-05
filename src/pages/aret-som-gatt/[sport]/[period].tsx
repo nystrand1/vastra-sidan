@@ -1,7 +1,7 @@
 import Error from "next/error";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { rewindCards } from "~/components/rewind/RewindCards";
+import { CHAMPIONS_GOLD, rewindCards } from "~/components/rewind/RewindCards";
 import { RewindDeck } from "~/components/rewind/RewindDeck";
 import { ShareButton } from "~/components/rewind/ShareButton";
 import { formatNumber, plural } from "~/components/rewind/copy";
@@ -40,6 +40,11 @@ export default function RewindPage() {
   const summary = (
     <>
       <p className="text-xl font-semibold">{rewind.label} i korthet</p>
+      {rewind.champions && (
+        <p className={`text-lg font-black uppercase tracking-wide ${CHAMPIONS_GOLD}`}>
+          Sirius – {rewind.champions.title.toLowerCase()}
+        </p>
+      )}
       <ul className="space-y-2 text-2xl font-bold">
         <li>{plural(rewind.trips, "bortaresa", "bortaresor")}</li>
         {rewind.km !== null && <li>{formatNumber(rewind.km)} km</li>}

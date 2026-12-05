@@ -43,11 +43,14 @@ export const RewindDeck = ({ cards, theme }: { cards: RewindCard[]; theme: Rewin
           <section
             key={card.key}
             className={cn(
-              "flex w-full shrink-0 snap-center flex-col items-center justify-center gap-6 p-8 text-center",
+              "relative flex w-full shrink-0 snap-center flex-col items-center justify-center gap-6 p-8 text-center",
               theme.background
             )}
           >
             {card.content}
+            {card.footnote && (
+              <p className="absolute inset-x-6 bottom-5 text-xs leading-snug text-white/60">{card.footnote}</p>
+            )}
           </section>
         ))}
       </div>

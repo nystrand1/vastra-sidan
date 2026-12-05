@@ -107,12 +107,23 @@ export const periodLabel = ({ sport, period }: RewindId): string =>
  * The rewinds that exist, and when each opens to users. Football opens once Allsvenskan is over,
  * bandy after the Elitserien final (set the date once it's known). Admins see them before.
  */
-export const REWINDS: (RewindId & { opensAt: Date })[] = [
-  { sport: Sport.FOTBOLL, period: "2026", opensAt: new Date("2026-12-01T00:00:00+01:00") },
+export interface RewindConfig extends RewindId {
+  opensAt: Date;
+  /** A title Sirius won that period, celebrated on its own card. `competition` is the league whose points add up to it. */
+  champions?: { title: string; competition: string };
+}
+
+export const REWINDS: RewindConfig[] = [
+  {
+    sport: Sport.FOTBOLL,
+    period: "2026",
+    opensAt: new Date("2026-12-01T00:00:00+01:00"),
+    champions: { title: "Svenska mästare", competition: "Allsvenskan" }
+  },
   { sport: Sport.BANDY, period: "2025-26", opensAt: new Date("2026-03-15T00:00:00+01:00") }
 ];
 
-const findRewind = ({ sport, period }: RewindId) =>
+export const findRewind = ({ sport, period }: RewindId): RewindConfig | undefined =>
   REWINDS.find((r) => r.sport === sport && r.period === period);
 
 /** Whether a rewind can be shown: configured, and open (admins: any configured rewind). */
