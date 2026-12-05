@@ -1,6 +1,10 @@
 # Rewind ("Året med Västra Sidan") — design
 
-Status: draft for approval, 2026-12-05
+Status: approved 2026-12-05
+
+Delivery: both sports in one go. Football 2026 opens as soon as it's ready (December is nice to have,
+not a deadline); bandy 2025/26 and 2026/27 config are included. How far back older years go is
+still open: the owner will check the booking data, and the backfill extends once they have.
 
 ## Intent
 
