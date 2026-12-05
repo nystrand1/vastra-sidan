@@ -39,7 +39,8 @@ const Big = ({
   </p>
 );
 
-const isLong = (text: string) => text.length > 9;
+// Wider than a phone card at full size: "Hammarby" already is
+const isLong = (text: string) => text.length > 6;
 
 /** A title is gold, whatever the sport's colours (the share image uses the same #facc15) */
 export const CHAMPIONS_GOLD = "text-yellow-400";
@@ -137,6 +138,22 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
         </>
       )
     },
+    rewind.perfectSeason
+      ? {
+          key: "perfect-season",
+          content: (
+            <>
+              <Lead>Perfekt säsong!</Lead>
+              <Big theme={theme} accent={CHAMPIONS_GOLD}>
+                {rewind.perfectSeason.matches} av {rewind.perfectSeason.matches}
+              </Big>
+              <Note>
+                Du var med på varje bortamatch i {rewind.perfectSeason.competition} {theme.thisPeriod}. Det är få förunnat.
+              </Note>
+            </>
+          )
+        }
+      : null,
     rewind.km
       ? {
           key: "km",
@@ -225,7 +242,11 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
               <Big theme={theme} long={isLong(rewind.topOpponent.opponent)}>
                 {rewind.topOpponent.opponent}
               </Big>
-              <Note>{plural(rewind.topOpponent.trips, "gång", "gånger")}.</Note>
+              <Note>
+                {rewind.topOpponent.thisPeriod === rewind.topOpponent.trips
+                  ? `${plural(rewind.topOpponent.trips, "gång", "gånger")} ${theme.thisPeriod}.`
+                  : `${plural(rewind.topOpponent.trips, "gång", "gånger")} sedan ${formatSwedishTime(rewind.topOpponent.since, "yyyy")}, varav ${formatNumber(rewind.topOpponent.thisPeriod)} ${theme.thisPeriod}.`}
+              </Note>
             </>
           )
         }

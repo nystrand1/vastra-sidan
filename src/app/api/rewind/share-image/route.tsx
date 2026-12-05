@@ -63,6 +63,11 @@ const ShareImage = ({ rewind }: { rewind: Rewind }) => {
             {`Sirius – ${rewind.champions.title.toLowerCase()}`}
           </div>
         )}
+        {rewind.perfectSeason && (
+          <div style={{ fontSize: 56, fontWeight: 800, color: "#facc15" }}>
+            {`Perfekt säsong: ${rewind.perfectSeason.matches} av ${rewind.perfectSeason.matches} bortamatcher`}
+          </div>
+        )}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>
         {rows.map((row) => (

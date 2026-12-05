@@ -224,7 +224,46 @@ describe("stats", () => {
     expect(r.km).toBe(948);
     expect(r.hours).toBe(13);
     expect(r.longestTrip).toEqual({ opponent: "Degerfors", city: "Degerfors", km: 474 });
-    expect(r.topOpponent).toEqual({ opponent: "Degerfors", trips: 2 });
+    expect(r.topOpponent).toEqual({ opponent: "Degerfors", trips: 2, thisPeriod: 2, since: new Date("2026-05-10T13:00:00Z") });
+  });
+
+  it("finds my most frequent destination over earlier seasons too", async () => {
+    // One away game a season against each team: Hammarby this year, last year, and an old trip
+    // from before trips were linked to matches (its sport is guessed from the month: July is football)
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2026-05-10T13:00:00Z") }), "me@x.se");
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2025-08-17T13:00:00Z") }), "me@x.se");
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2024-07-07T13:00:00Z"), linked: false }), "me@x.se");
+    await seat(await trip({ opponent: "Degerfors", kickoff: new Date("2026-06-14T13:00:00Z") }), "me@x.se");
+    await seat(await trip({ opponent: "Degerfors", kickoff: new Date("2025-06-01T13:00:00Z") }), "me@x.se");
+    // Not counted: Hammarby in the other sport, and a team I didn't visit this year
+    await seat(await trip({ sport: "BANDY", opponent: "Hammarby", kickoff: new Date("2026-01-10T13:00:00Z") }), "me@x.se");
+    for (const kickoff of ["2025-04-06", "2025-09-21", "2024-05-05", "2024-10-06"]) {
+      await seat(await trip({ opponent: "Kalmar", kickoff: new Date(`${kickoff}T13:00:00Z`) }), "me@x.se");
+    }
+
+    expect((await rewind("me@x.se")).topOpponent).toEqual({
+      opponent: "Hammarby",
+      trips: 3,
+      thisPeriod: 1,
+      since: subHours(new Date("2024-07-07T13:00:00Z"), 5)
+    });
+  });
+
+  it("has a perfect season when I went to every away league game", async () => {
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2026-05-10T13:00:00Z") }), "me@x.se");
+    await seat(await trip({ opponent: "Degerfors", kickoff: new Date("2026-06-14T13:00:00Z") }), "me@x.se");
+    // Home games and cup games don't count towards it
+    await createSiriusMatch({ kickoff: new Date("2026-07-01T15:00:00Z"), siriusHome: true, homeTeam: "Sirius", awayTeam: "AIK" });
+    await createSiriusMatch({ kickoff: new Date("2026-07-08T15:00:00Z"), competition: "Svenska Cupen", competitionType: CompetitionType.CUP });
+
+    expect((await rewind("me@x.se")).perfectSeason).toEqual({ competition: "Allsvenskan", matches: 2 });
+  });
+
+  it("has no perfect season when I missed an away league game", async () => {
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2026-05-10T13:00:00Z") }), "me@x.se");
+    await createSiriusMatch({ kickoff: new Date("2026-08-01T15:00:00Z") });
+
+    expect((await rewind("me@x.se")).perfectSeason).toBeNull();
   });
 
   it("counts a trip with an unknown opponent without kilometres", async () => {
@@ -305,7 +344,8 @@ describe("stats", () => {
       transport: { bus: 0, train: 0 },
       medianDaysBookedAhead: null,
       firstTrip: null,
-      champions: { title: "Svenska mästare", competition: "Allsvenskan", seasonPoints: 0 }
+      champions: { title: "Svenska mästare", competition: "Allsvenskan", seasonPoints: 0 },
+      perfectSeason: null
     });
   });
 

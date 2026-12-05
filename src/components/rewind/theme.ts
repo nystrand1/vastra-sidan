@@ -12,6 +12,8 @@ export interface RewindTheme {
   /** The background gradient's colours, for the share image (which can't use Tailwind) */
   gradientHex: [string, string, string];
   intro: string;
+  /** "This period" in copy: "i år", "den här säsongen" */
+  thisPeriod: string;
   /** Months in season order, as indexes into a Jan..Dec array */
   monthOrder: number[];
 }
@@ -25,6 +27,7 @@ export const REWIND_THEMES: Record<Sport, RewindTheme> = {
     accentHex: "#7dd3fc",
     gradientHex: ["#172554", "#1e40af", "#020617"],
     intro: "Ett år på vägarna med Sirius och Västra Sidan.",
+    thisPeriod: "i år",
     monthOrder: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
   },
   [Sport.BANDY]: {
@@ -35,6 +38,7 @@ export const REWIND_THEMES: Record<Sport, RewindTheme> = {
     accentHex: "#a5f3fc",
     gradientHex: ["#020617", "#164e63", "#082f49"],
     intro: "En säsong på isen med Sirius och Västra Sidan.",
+    thisPeriod: "den här säsongen",
     monthOrder: [7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6]
   }
 };

@@ -45,6 +45,9 @@ export default function RewindPage() {
           Sirius – {rewind.champions.title.toLowerCase()}
         </p>
       )}
+      {rewind.perfectSeason && (
+        <p className={`text-lg font-black uppercase tracking-wide ${CHAMPIONS_GOLD}`}>Perfekt säsong</p>
+      )}
       <ul className="space-y-2 text-2xl font-bold">
         <li>{plural(rewind.trips, "bortaresa", "bortaresor")}</li>
         {rewind.km !== null && <li>{formatNumber(rewind.km)} km</li>}
