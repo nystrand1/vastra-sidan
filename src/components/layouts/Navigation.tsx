@@ -164,10 +164,13 @@ export const Navigation = () => {
   const router = useRouter();
   const userMenuRef = useRef<HTMLDivElement>(null);
   useClickOutside(userMenuRef, () => setOpenUserMenu(false));
+  // The hamburger panel sits inside the nav bar, so any press below the bar closes it
+  const navRef = useRef<HTMLElement>(null);
+  useClickOutside(navRef, () => setOpen(false));
   // "?" until the profile has a name, so the menu (and "Logga ut") is always reachable
   const initials = `${user?.firstName[0] ?? ""}${user?.lastName[0] ?? ""}` || "?";
   return (
-    <nav className="fixed z-50 w-full border-gray-200 bg-gray-900">
+    <nav ref={navRef} className="fixed z-50 w-full border-gray-200 bg-gray-900">
       <div className="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between p-4">
         <Link prefetch={false} href="/" className="flex items-center">
           <div className="relative mr-3 h-8 w-8">
