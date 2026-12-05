@@ -68,4 +68,21 @@ describe("syncing away games from WordPress", () => {
 
     expect(await refundableById()).toEqual({ "1": false });
   });
+
+  it("keeps a trip's match link and sport when it syncs the trip again", async () => {
+    wordpressReturns([awayGame(1, true)]);
+    await cronCaller({ wordpress: apolloClient }).cron.syncEvents();
+    await prisma.vastraEvent.update({
+      where: { id: "1" },
+      data: { siriusMatchId: "match-1", sport: "BANDY", matchLinkedManually: true }
+    });
+
+    await cronCaller({ wordpress: apolloClient }).cron.syncEvents();
+
+    expect(await prisma.vastraEvent.findUniqueOrThrow({ where: { id: "1" } })).toMatchObject({
+      siriusMatchId: "match-1",
+      sport: "BANDY",
+      matchLinkedManually: true
+    });
+  });
 });

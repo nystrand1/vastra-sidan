@@ -40,11 +40,11 @@ const toMatch = (event: TsdbEvent, competition: FootballCompetition): SiriusMatc
   };
 };
 
-/** Seasons touching this or last calendar year: "2026", "2025-2026", "2026-2027" in 2026. */
-const recentSeasons = (now = new Date()) => {
+/** Seasons touching this calendar year: "2026", "2025-2026" and "2026-2027" in 2026. */
+const currentSeasons = (now = new Date()) => {
   const year = now.getFullYear();
   return FOOTBALL_COMPETITIONS.map((c) => c.season).filter((season) =>
-    season.split("-").some((y) => Number(y) === year || Number(y) === year - 1)
+    season.split("-").some((y) => Number(y) === year)
   );
 };
 
@@ -56,8 +56,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * Requests are spaced out to stay under the free tier's ~30 a minute.
  */
 export const fetchFootballMatches = async ({
-  seasons = recentSeasons(),
-  delayMs = 2100
+  seasons = currentSeasons(),
+  delayMs = env.THESPORTSDB_DELAY_MS
 }: { seasons?: string[]; delayMs?: number } = {}): Promise<SiriusMatchInput[]> => {
   const matches: SiriusMatchInput[] = [];
   const competitions = FOOTBALL_COMPETITIONS.filter((c) => seasons.includes(c.season));

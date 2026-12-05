@@ -4,6 +4,7 @@ import { getTimezoneOffset } from "date-fns-tz";
 import { createTRPCRouter, cronProcedure } from "~/server/api/trpc";
 import { releaseExpiredSeatHolds } from "~/server/utils/busCapacity";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
+import { syncSiriusMatches } from "~/server/utils/rewind/syncMatches";
 import {
   awayGameMapper,
   awayGameToEvent,
@@ -107,6 +108,12 @@ export const cronRouter = createTRPCRouter({
     }
     console.info(`Synced ${memberships.length} memberships`);
     return "ok";
+  }),
+  /** Daily: Sirius' football and bandy matches for the rewind, and which trip went to which. */
+  syncSiriusMatches: cronProcedure.mutation(async ({ ctx }) => {
+    const result = await syncSiriusMatches(ctx.prisma);
+    console.info("Synced Sirius matches", JSON.stringify(result));
+    return result;
   }),
   syncTicketSales: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing ticket sales");
