@@ -1,4 +1,5 @@
-import { CompetitionType } from "~/generated/prisma/client";
+import { fromZonedTime } from "date-fns-tz";
+import { CompetitionType, Sport } from "~/generated/prisma/client";
 
 export interface FootballCompetition {
   /** TheSportsDB league id */
@@ -67,3 +68,36 @@ export const bandySeasonOf = (date: Date): string => {
   const start = date.getMonth() >= 7 ? year : year - 1;
   return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
 };
+
+/** One rewind: football by calendar year ("2026"), bandy by season ("2025-26", 1 Aug – 31 Jul). */
+export interface RewindId {
+  sport: Sport;
+  period: string;
+}
+
+const TIME_ZONE = "Europe/Stockholm";
+
+/** The rewind's time range in Swedish time, `from` inclusive, `to` exclusive. */
+export const periodRange = ({ sport, period }: RewindId): { from: Date; to: Date } => {
+  if (sport === Sport.FOTBOLL) {
+    if (!/^\d{4}$/.test(period)) throw new Error(`Not a football rewind period: ${period}`);
+    const year = Number(period);
+    return {
+      from: fromZonedTime(`${year}-01-01T00:00:00`, TIME_ZONE),
+      to: fromZonedTime(`${year + 1}-01-01T00:00:00`, TIME_ZONE)
+    };
+  }
+  const match = period.match(/^(\d{4})-(\d{2})$/);
+  if (!match || (Number(match[1]) + 1) % 100 !== Number(match[2])) {
+    throw new Error(`Not a bandy rewind period: ${period}`);
+  }
+  const start = Number(match[1]);
+  return {
+    from: fromZonedTime(`${start}-08-01T00:00:00`, TIME_ZONE),
+    to: fromZonedTime(`${start + 1}-08-01T00:00:00`, TIME_ZONE)
+  };
+};
+
+/** "2026" for football, "Säsongen 2025/26" for bandy. */
+export const periodLabel = ({ sport, period }: RewindId): string =>
+  sport === Sport.FOTBOLL ? period : `Säsongen ${period.replace("-", "/")}`;
