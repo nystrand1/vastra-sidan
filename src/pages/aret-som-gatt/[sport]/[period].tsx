@@ -52,7 +52,7 @@ export default function RewindPage() {
         <li>{plural(rewind.trips, "bortaresa", "bortaresor")}</li>
         {rewind.km !== null && <li>{formatNumber(rewind.km)} km</li>}
         {rewind.hours !== null && <li>{plural(rewind.hours, "timme", "timmar")} på vägen</li>}
-        <li>{plural(rewind.points, "poäng", "poäng")} för Sirius</li>
+        <li>{plural(rewind.points, "poäng", "poäng")} till blåsvart</li>
       </ul>
       <p className="text-white/80">Tack för att du reste med Västra Sidan!</p>
       {rewind.trips > 0 && <ShareButton sport={rewind.sport} period={rewind.period} />}

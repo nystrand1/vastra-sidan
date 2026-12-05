@@ -308,7 +308,7 @@ describe("stats", () => {
     expect((await rewind("c@x.se")).topPercent).toBeNull();
   });
 
-  it("counts bus and train trips, how early I book, and my first trip", async () => {
+  it("counts bus and train trips, how early I book, and my first trip this year", async () => {
     const first = await trip({ kickoff: new Date("2024-06-01T13:00:00Z") });
     await seat(first, "me@x.se");
     const bus = await trip({ kickoff: new Date("2026-05-10T13:00:00Z") });
@@ -320,7 +320,8 @@ describe("stats", () => {
 
     expect(r.transport).toEqual({ bus: 1, train: 1 });
     expect(r.medianDaysBookedAhead).toBe(7);
-    expect(r.firstTrip).toEqual({ eventName: first.event.name, date: first.event.date });
+    // 2024's trip is in another rewind
+    expect(r.firstTrip).toEqual({ opponent: "Degerfors", date: new Date("2026-05-10T13:00:00Z") });
   });
 
   it("returns zeros and nulls for a user with no trips", async () => {
@@ -344,29 +345,16 @@ describe("stats", () => {
       transport: { bus: 0, train: 0 },
       medianDaysBookedAhead: null,
       firstTrip: null,
-      champions: { title: "Svenska mästare", competition: "Allsvenskan", seasonPoints: 0 },
+      champions: { title: "Svenska mästare" },
       perfectSeason: null
     });
   });
 
-  it("adds up the champions' league points over the whole season, home games too", async () => {
-    const played = { kickoff: new Date("2026-06-01T15:00:00Z") };
-    await createSiriusMatch({ ...played, siriusHome: true, homeTeam: "Sirius", awayTeam: "AIK", siriusGoals: 2, opponentGoals: 0 });
-    await createSiriusMatch({ ...played, siriusGoals: 1, opponentGoals: 1 });
-    await createSiriusMatch({ ...played, siriusGoals: 0, opponentGoals: 3 });
-    // Not counted: a cup win, an unplayed match, last season's win
-    await createSiriusMatch({ ...played, competition: "Svenska Cupen", competitionType: CompetitionType.CUP });
-    await createSiriusMatch({ kickoff: new Date("2026-11-30T15:00:00Z"), siriusGoals: null, opponentGoals: null });
-    await createSiriusMatch({ kickoff: new Date("2025-10-01T15:00:00Z"), season: "2025" });
-
-    expect((await rewind("nobody@x.se")).champions).toEqual({
-      title: "Svenska mästare",
-      competition: "Allsvenskan",
-      seasonPoints: 4
-    });
+  it("names the title Sirius won that period", async () => {
+    expect((await rewind("nobody@x.se")).champions).toEqual({ title: "Svenska mästare" });
   });
 
-  it("has no champions card for a season Sirius didn't win", async () => {
+  it("has no title for a season Sirius didn't win", async () => {
     expect((await rewind("nobody@x.se", { sport: "BANDY", period: "2025-26" })).champions).toBeNull();
   });
 });

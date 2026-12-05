@@ -49,10 +49,10 @@ export interface Rewind {
   topPercent: number | null;
   transport: { bus: number; train: number };
   medianDaysBookedAhead: number | null;
-  /** The user's first trip on record, any sport */
-  firstTrip: { eventName: string; date: Date } | null;
-  /** The title Sirius won that period, with the league points it took over the whole season (home games too) */
-  champions: { title: string; competition: string; seasonPoints: number } | null;
+  /** The user's first trip this period */
+  firstTrip: { opponent: string; date: Date } | null;
+  /** The title Sirius won that period */
+  champions: { title: string } | null;
   /** When the user went to every Sirius away game in the league that period */
   perfectSeason: { competition: string; matches: number } | null;
 }
@@ -279,27 +279,9 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
   const withYou = winRate(trips.flatMap((t) => (t.match ? [t.match] : [])));
   const overall = winRate(awayMatches);
 
-  const championsConfig = findRewind(id)?.champions;
-  const champions = championsConfig
-    ? {
-        ...championsConfig,
-        seasonPoints: (
-          await prisma.siriusMatch.findMany({
-            where: {
-              sport: id.sport,
-              competition: championsConfig.competition,
-              competitionType: CompetitionType.LEAGUE,
-              kickoff: { gte: from, lt: to }
-            }
-          })
-        ).reduce((sum, match) => {
-          const result = resultOf(match);
-          return result ? sum + POINTS[id.sport][result] : sum;
-        }, 0)
-      }
-    : null;
+  const championsTitle = findRewind(id)?.champions?.title;
 
-  const first = [...mySeats].sort((a, b) => a.event.date.getTime() - b.event.date.getTime())[0];
+  const [first] = trips;
 
   return {
     sport: id.sport,
@@ -320,8 +302,8 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     topPercent: await topPercentFor(prisma, id, trips),
     transport,
     medianDaysBookedAhead: median(daysAhead),
-    firstTrip: first ? { eventName: first.event.name, date: first.event.date } : null,
-    champions,
+    firstTrip: first ? { opponent: opponentFromEventName(first.event.name), date: first.date } : null,
+    champions: championsTitle ? { title: championsTitle } : null,
     perfectSeason: perfectSeasonFor(awayMatches, trips)
   };
 };

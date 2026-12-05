@@ -76,28 +76,8 @@ const MonthChart = ({ rewind, theme }: { rewind: RewindData; theme: RewindTheme 
  * gets a single card pointing to the away trips page. `summary` is the last card's content.
  */
 export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: ReactNode): RewindCard[] => {
-  const champions: RewindCard | null = rewind.champions
-    ? {
-        key: "champions",
-        content: (
-          <>
-            <Lead>Sirius vann {rewind.champions.competition}!</Lead>
-            <Big theme={theme} long accent={CHAMPIONS_GOLD}>
-              {rewind.champions.title} {rewind.label}
-            </Big>
-            <Note>
-              {rewind.points > 0
-                ? `Du var med och såg ${formatNumber(rewind.points)} av guldlagets ${plural(rewind.champions.seasonPoints, "poäng", "poäng")}.`
-                : "Tack för att du stöttade guldlaget!"}
-            </Note>
-          </>
-        )
-      }
-    : null;
-
   if (rewind.trips === 0) {
     return [
-      ...(champions ? [champions] : []),
       {
         key: "empty",
         content: (
@@ -120,10 +100,10 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
       content: (
         <>
           <Note>Året som gått · {theme.sportName}</Note>
-          <Big theme={theme} long={isLong(rewind.label)}>
-            {rewind.label}
-          </Big>
-          <Lead>{theme.intro}</Lead>
+          <Lead>{theme.yours}</Lead>
+          {/* "2025-26" reads 2025/26 */}
+          <Big theme={theme}>{rewind.period.replace("-", "/")}</Big>
+          <Lead>med Västra Sidan</Lead>
           <Note>Svep för att se ditt år →</Note>
         </>
       )
@@ -137,7 +117,6 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
           <Big theme={theme} long>
             {plural(rewind.trips, "bortaresa", "bortaresor")}
           </Big>
-          <Note>med Västra Sidan.</Note>
         </>
       )
     },
@@ -151,7 +130,7 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
                 {rewind.perfectSeason.matches} av {rewind.perfectSeason.matches}
               </Big>
               <Note>
-                Du var med på varje bortamatch i {rewind.perfectSeason.competition} {theme.thisPeriod}. Det är få förunnat.
+                Du var med på varje bortamatch i {rewind.perfectSeason.competition} {theme.thisPeriod}. Jävla king!
               </Note>
             </>
           )
@@ -168,11 +147,7 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
             </>
           ),
           footnote: (
-            <>
-              Uppskattat vägavstånd tur och retur från {REWIND_DISTANCE_FROM} till arenan.
-              {rewind.tripsMissingDistance > 0 &&
-                ` ${plural(rewind.tripsMissingDistance, "resa", "resor")} saknar avstånd och räknas inte.`}
-            </>
+            <>Uppskattat vägavstånd tur och retur från {REWIND_DISTANCE_FROM} till arenan.</>
           )
         }
       : null,
@@ -194,7 +169,7 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
           key: "points",
           content: (
             <>
-              <Lead>Du såg Sirius ta</Lead>
+              <Lead>Du såg blåsvart ta</Lead>
               <Big theme={theme}>{plural(rewind.points, "poäng", "poäng")}</Big>
               <Note>
                 {rewind.record.won} vinster, {rewind.record.drawn} oavgjorda, {rewind.record.lost} förluster.
@@ -226,12 +201,10 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
           content: (
             <>
               <Lead>Längsta resan gick till</Lead>
-              <Big theme={theme} long={isLong(rewind.longestTrip.city)}>
-                {rewind.longestTrip.city}
+              <Big theme={theme} long={isLong(rewind.longestTrip.opponent)}>
+                {rewind.longestTrip.opponent}
               </Big>
-              <Note>
-                {formatNumber(rewind.longestTrip.km)} km tur och retur, mot {rewind.longestTrip.opponent}.
-              </Note>
+              <Note>{formatNumber(rewind.longestTrip.km)} km tur och retur.</Note>
             </>
           )
         }
@@ -272,9 +245,7 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
             <>
               <Lead>{rewind.luckyCharm.withYou > rewind.luckyCharm.overall ? "Du är en lyckoamulett!" : "Med dig på läktaren"}</Lead>
               <Big theme={theme}>{percent(rewind.luckyCharm.withYou)}</Big>
-              <Note>
-                av bortamatcherna du var på vann Sirius. På alla bortamatcher: {percent(rewind.luckyCharm.overall)}.
-              </Note>
+              <Note>av bortamatcherna du var på vann Sirius.</Note>
             </>
           )
         }
@@ -324,14 +295,15 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
           key: "first-trip",
           content: (
             <>
-              <Lead>Din första resa med oss</Lead>
-              <Big theme={theme}>{formatSwedishTime(rewind.firstTrip.date, "yyyy")}</Big>
-              <Note>{rewind.firstTrip.eventName}</Note>
+              <Lead>Din första resa med oss {theme.thisPeriod}</Lead>
+              <Big theme={theme} long={isLong(rewind.firstTrip.opponent)}>
+                {rewind.firstTrip.opponent}
+              </Big>
+              <Note>{formatSwedishTime(rewind.firstTrip.date, "d MMMM")}.</Note>
             </>
           )
         }
       : null,
-    champions,
     { key: "summary", content: summary }
   ];
   return cards.filter((card): card is RewindCard => card !== null);

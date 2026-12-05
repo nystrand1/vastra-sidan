@@ -35,7 +35,7 @@ const ShareImage = ({ rewind }: { rewind: Rewind }) => {
     rewind.km !== null && rewind.trips > 0 ? `${formatNumber(rewind.km)} km` : null,
     rewind.hours !== null && rewind.trips > 0 ? `${plural(rewind.hours, "timme", "timmar")} på vägen` : null,
     rewind.record.won + rewind.record.drawn + rewind.record.lost > 0
-      ? `${plural(rewind.points, "poäng", "poäng")} för Sirius`
+      ? `${plural(rewind.points, "poäng", "poäng")} till blåsvart`
       : null
   ].filter((row): row is string => row !== null);
 
