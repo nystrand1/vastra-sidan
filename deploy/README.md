@@ -73,7 +73,7 @@ a value: edit it on GitHub and re-run the workflow.
 | `PASSKEY_RP_ID`              | `vastrasidan.se` (the domain, no scheme) |
 | `NEXT_PUBLIC_WORDPRESS_URL`  | `https://api.vastrasidan.se`             |
 | `NEXT_PUBLIC_STRIPE_API_KEY` | Live publishable key                     |
-| `NEXT_PUBLIC_ENABLE_MEMBERSHIPS`, `NEXT_PUBLIC_ENABLE_LOGIN`, `NEXT_PUBLIC_ENABLE_AWAYGAMES`, `NEXT_PUBLIC_ENABLE_ANALYTICS`, `NEXT_PUBLIC_ENABLE_REWIND`, `ENABLE_AWS_SES_EMAILS`, `USE_DEV_MODE` | `true`/`false`, leave unset for the default |
+| `NEXT_PUBLIC_ENABLE_MEMBERSHIPS`, `NEXT_PUBLIC_ENABLE_LOGIN`, `NEXT_PUBLIC_ENABLE_AWAYGAMES`, `NEXT_PUBLIC_ENABLE_ANALYTICS`, `NEXT_PUBLIC_ENABLE_REWIND`, `NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS`, `ENABLE_AWS_SES_EMAILS`, `USE_DEV_MODE` | `true`/`false`, leave unset for the default |
 | `CANCELLATION_URL`, `MEMBERSHIP_URL`, `API_URL`, `BOOKING_EMAIL` | As in Vercel        |
 | `SENTRY_PROJECT_NAME`        | As in Vercel                             |
 
@@ -602,9 +602,19 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
 4. **Check `/admin/rewind`** for trips without a match (European games, a trip with an odd name)
    or without a known distance. Pick the match or just the sport there. A distance comes from the
    table in `src/server/utils/rewind/distances.ts`: add new opponents' arenas there.
-5. **Check, then launch.** Admins can open every configured rewind at `/aret-som-gatt` (linked from
+5. **Let others test before launch (optional).** Admins already see the rewind with the flag off;
+   to let other people (e.g. the board) try it with their own trips, without advertising accounts
+   to everyone, set:
+   - `NEXT_PUBLIC_ENABLE_LOGIN=true`: accounts work.
+   - `NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS=false`: the nav shows no "Logga in"/"Skapa konto" and
+     confirmation emails no account link. Send the testers `https://www.vastrasidan.se/skapakonto`.
+   - `NEXT_PUBLIC_ENABLE_REWIND=true`: signed-in users see "Året som gått" in their menu.
+
+   Anyone who finds `/skapakonto` can still sign up: this hides accounts, it doesn't lock them.
+6. **Check, then launch.** Admins can open every configured rewind at `/aret-som-gatt` (linked from
    `/admin/rewind`) even with the flag off, so check the decks first. Then set
-   `NEXT_PUBLIC_ENABLE_REWIND=true` (Production variable) and redeploy; the flag is inlined at
+   `NEXT_PUBLIC_ENABLE_REWIND=true` (Production variable), and unset
+   `NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS` if step 5 set it, and redeploy; the flag is inlined at
    build time. Users see a rewind once the flag is on and its `opensAt` has passed.
 
 **Once a season** (in `src/server/utils/rewind/config.ts`):

@@ -61,6 +61,8 @@ export const env = createEnv({
     NEXT_PUBLIC_WEBSITE_URL: z.string().url().default(`https://${process.env.NEXT_PUBLIC_VERCEL_URL || 'localhost:3000'}`),
     NEXT_PUBLIC_ENABLE_ANALYTICS: z.literal("true").or(z.literal("false")).default("false"),
     NEXT_PUBLIC_ENABLE_REWIND: z.literal("true").or(z.literal("false")).default("false"),
+    // "false" hides the sign-in and sign-up links while /loggain and /skapakonto still work
+    NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: z.literal("true").or(z.literal("false")).default("true"),
   },
 
   /**
@@ -94,6 +96,7 @@ export const env = createEnv({
     NEXT_PUBLIC_ENABLE_AWAYGAMES: process.env.NEXT_PUBLIC_ENABLE_AWAYGAMES,
     NEXT_PUBLIC_ENABLE_ANALYTICS: process.env.NEXT_PUBLIC_ENABLE_ANALYTICS,
     NEXT_PUBLIC_ENABLE_REWIND: process.env.NEXT_PUBLIC_ENABLE_REWIND,
+    NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS,
     NEXT_PUBLIC_STRIPE_API_KEY: process.env.NEXT_PUBLIC_STRIPE_API_KEY,
     NEXT_PUBLIC_WEBSITE_URL: process.env.NEXT_PUBLIC_WEBSITE_URL,
   },
