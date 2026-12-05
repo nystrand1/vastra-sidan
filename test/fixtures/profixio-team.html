@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!-- A hand-written, minimal copy of the structure of Profixio's classic team page
+     (https://www.profixio.com/app/leagueid{leagueId}/teams/{teamId}): only the parts the parser reads. -->
+<html>
+<body>
+<ul>
+  <li wire:key="listkamp_32413354">
+    <div class="mb-4">
+      <div x-data="{
+        expand() { this.$dispatch('expandmatch', 32413354); },
+        homegoals: '3',
+        awaygoals: '3',
+        hasLivescore: false,
+        hasResult: true,
+        winner: 'U',
+        timestamp: 1760133600,
+        }" class="group relative w-full" wire:key="mc_mini_32413354">
+        <div class="flex items-center gap-2"><div class="text-xs">32413354</div></div>
+        <div class="flex space-x-2">
+          <div class="text-center text-xs flex flex-col justify-center">
+            <div>Sat</div>
+            <div>Oct 11</div>
+            <div>17:00</div>
+          </div>
+          <div class="grow">
+            <div :class="{ 'font-bold': winner == 'H' }" class="leading-5 max-w-60 md:max-w-[20rem] truncate">Vetlanda BK</div>
+            <div :class="{ 'font-bold': winner == 'B' }" class="leading-5 max-w-60 md:max-w-[20rem] truncate">IK Sirius</div>
+          </div>
+          <div><div class="font-bold text-right">3</div><div class="font-bold text-right">3</div></div>
+        </div>
+      </div>
+    </div>
+  </li>
+  <li wire:key="listkamp_32565152">
+    <div class="mb-4">
+      <div x-data="{
+        expand() { this.$dispatch('expandmatch', 32565152); },
+        homegoals: '5',
+        awaygoals: '4',
+        hasLivescore: false,
+        hasResult: true,
+        winner: 'H',
+        timestamp: 1771282800,
+        }" class="group relative w-full" wire:key="mc_mini_32565152">
+        <div class="flex items-center gap-2"><div class="text-xs">32565152</div></div>
+        <div class="flex space-x-2">
+          <div class="text-center text-xs flex flex-col justify-center">
+            <div>Tue</div>
+            <div>Feb 17</div>
+            <div>19:00</div>
+          </div>
+          <div class="grow">
+            <div class="flex text-xs justify-between">
+              <div class="text-gray-600 dark:text-gray-300 flex space-x-2">
+                <div class="text-xs font-bold text-gray-600 dark:text-gray-100">1/4 - B1 (1/5)</div>
+              </div>
+            </div>
+            <div :class="{ 'font-bold': winner == 'H' }" class="leading-5 max-w-60 md:max-w-[20rem] truncate font-bold">IK Sirius</div>
+            <div :class="{ 'font-bold': winner == 'B' }" class="leading-5 max-w-60 md:max-w-[20rem] truncate">Hammarby IF</div>
+          </div>
+          <div><div class="font-bold text-right">5</div><div class="font-bold text-right">4</div></div>
+        </div>
+      </div>
+    </div>
+  </li>
+  <li wire:key="listkamp_32565999">
+    <div class="mb-4">
+      <div x-data="{
+        expand() { this.$dispatch('expandmatch', 32565999); },
+        homegoals: '',
+        awaygoals: '',
+        hasLivescore: false,
+        hasResult: false,
+        winner: '',
+        timestamp: 1773097200,
+        }" class="group relative w-full" wire:key="mc_mini_32565999">
+        <div class="flex items-center gap-2"><div class="text-xs">32565999</div></div>
+        <div class="flex space-x-2">
+          <div class="text-center text-xs flex flex-col justify-center">
+            <div>Tue</div>
+            <div>Mar 10</div>
+            <div>19:00</div>
+          </div>
+          <div class="grow">
+            <div :class="{ 'font-bold': winner == 'H' }" class="leading-5 max-w-60 md:max-w-[20rem] truncate">Edsbyns IF Bandyförening</div>
+            <div :class="{ 'font-bold': winner == 'B' }" class="leading-5 max-w-60 md:max-w-[20rem] truncate">IK Sirius</div>
+          </div>
+          <div class="text-xs">Dovista Arena</div>
+        </div>
+      </div>
+    </div>
+  </li>
+</ul>
+</body>
+</html>

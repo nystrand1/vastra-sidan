@@ -15,6 +15,9 @@ interface UserMenuProps {
 const showsAccountMenu = (user: AppSession["user"] | null): user is AppSession["user"] =>
   !!user && (featureFlags.ENABLE_LOGIN || user.role === Role.ADMIN);
 
+/** Signed-out visitors are pointed to sign in and sign up only once accounts are launched. */
+const advertisesAccounts = featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_ACCOUNT_LINKS;
+
 const useSignOut = () => {
   const router = useRouter();
   return async () => {
@@ -69,6 +72,16 @@ const UserMenu = ({ className }: UserMenuProps) => {
               className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
             >
               Mina bussresor
+            </Link>
+          </li>
+        )}
+        {featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_REWIND && (
+          <li>
+            <Link prefetch={false}
+              href="/aret-som-gatt"
+              className="block px-4 py-2 text-sm text-gray-200 hover:bg-gray-600 hover:text-white"
+            >
+              Året som gått
             </Link>
           </li>
         )}
@@ -173,7 +186,7 @@ export const Navigation = () => {
               </Link>
             </Button>
           )}
-          {!user && featureFlags.ENABLE_LOGIN && (
+          {!user && advertisesAccounts && (
             <>
               <Button className="!mb-0 mr-3 hidden md:block">
                 <Link prefetch={false} href="/skapakonto">
@@ -318,7 +331,7 @@ export const Navigation = () => {
                 Om oss
               </Link>
             </li>
-            {!user && featureFlags.ENABLE_LOGIN && (
+            {!user && advertisesAccounts && (
               <li className="divide-y divide-gray-100">
                 <Link prefetch={false}
                   href="/loggain"
@@ -328,7 +341,7 @@ export const Navigation = () => {
                 </Link>
               </li>
             )}
-            {!user && featureFlags.ENABLE_LOGIN && (
+            {!user && advertisesAccounts && (
               <li className="divide-y divide-gray-100">
                 <Link prefetch={false}
                   href="/skapakonto"
@@ -373,6 +386,16 @@ export const Navigation = () => {
                         Mina bussresor
                       </Link>
                     </li>
+                    {featureFlags.ENABLE_REWIND && (
+                      <li>
+                        <Link prefetch={false}
+                          href="/aret-som-gatt"
+                          className="block rounded py-4 pl-3 pr-4 text-white md:p-0"
+                        >
+                          Året som gått
+                        </Link>
+                      </li>
+                    )}
                     <li>
                       <Link prefetch={false}
                         href="/konto"

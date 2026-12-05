@@ -22,6 +22,10 @@ export const env = createEnv({
     // Add `.min(1) on ID and SECRET if you want to make sure they're not empty
     WORDPRESS_API_KEY: z.string().min(1),
     CRON_KEY: z.string().min(1),
+    /** TheSportsDB API key for the rewind's football results. "123" is the free public key. */
+    THESPORTSDB_API_KEY: z.string().min(1).default("123"),
+    /** Pause between TheSportsDB requests, to stay under the free tier's ~30 a minute. */
+    THESPORTSDB_DELAY_MS: z.coerce.number().int().min(0).default(2100),
     CANCELLATION_URL: z.string().min(1),
     MEMBERSHIP_URL: z.string().min(1),
     API_URL: z.string().min(1),
@@ -56,6 +60,9 @@ export const env = createEnv({
     NEXT_PUBLIC_STRIPE_API_KEY: z.string().min(1),
     NEXT_PUBLIC_WEBSITE_URL: z.string().url().default(`https://${process.env.NEXT_PUBLIC_VERCEL_URL || 'localhost:3000'}`),
     NEXT_PUBLIC_ENABLE_ANALYTICS: z.literal("true").or(z.literal("false")).default("false"),
+    NEXT_PUBLIC_ENABLE_REWIND: z.literal("true").or(z.literal("false")).default("false"),
+    // "false" hides the sign-in and sign-up links while /loggain and /skapakonto still work
+    NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: z.literal("true").or(z.literal("false")).default("true"),
   },
 
   /**
@@ -73,6 +80,8 @@ export const env = createEnv({
     WORDPRESS_API_KEY: process.env.WORDPRESS_API_KEY,
     NEXT_PUBLIC_WORDPRESS_URL: process.env.NEXT_PUBLIC_WORDPRESS_URL,
     CRON_KEY: process.env.CRON_KEY,
+    THESPORTSDB_API_KEY: process.env.THESPORTSDB_API_KEY,
+    THESPORTSDB_DELAY_MS: process.env.THESPORTSDB_DELAY_MS,
     CANCELLATION_URL: process.env.CANCELLATION_URL,
     MEMBERSHIP_URL: process.env.MEMBERSHIP_URL,
     API_URL: process.env.API_URL,
@@ -86,6 +95,8 @@ export const env = createEnv({
     NEXT_PUBLIC_ENABLE_LOGIN: process.env.NEXT_PUBLIC_ENABLE_LOGIN,
     NEXT_PUBLIC_ENABLE_AWAYGAMES: process.env.NEXT_PUBLIC_ENABLE_AWAYGAMES,
     NEXT_PUBLIC_ENABLE_ANALYTICS: process.env.NEXT_PUBLIC_ENABLE_ANALYTICS,
+    NEXT_PUBLIC_ENABLE_REWIND: process.env.NEXT_PUBLIC_ENABLE_REWIND,
+    NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS,
     NEXT_PUBLIC_STRIPE_API_KEY: process.env.NEXT_PUBLIC_STRIPE_API_KEY,
     NEXT_PUBLIC_WEBSITE_URL: process.env.NEXT_PUBLIC_WEBSITE_URL,
   },

@@ -22,8 +22,10 @@ const membershipEmail = async () => {
 
 describe("account links in confirmation emails", () => {
   const loginWasOn = featureFlags.ENABLE_LOGIN;
+  const linksWereOn = featureFlags.ENABLE_ACCOUNT_LINKS;
   afterEach(() => {
     featureFlags.ENABLE_LOGIN = loginWasOn;
+    featureFlags.ENABLE_ACCOUNT_LINKS = linksWereOn;
   });
 
   it("links to the account from the booking confirmation when login is on", async () => {
@@ -52,5 +54,16 @@ describe("account links in confirmation emails", () => {
     const html = await membershipEmail();
     expect(html).not.toContain(membershipCopy);
     expect(html).not.toContain(loginLink);
+  });
+
+  it("leaves the account link out of both confirmations while accounts are unadvertised", async () => {
+    featureFlags.ENABLE_LOGIN = true;
+    featureFlags.ENABLE_ACCOUNT_LINKS = false;
+    const booking = await bookingEmail();
+    const membership = await membershipEmail();
+    expect(booking).not.toContain(tripCopy);
+    expect(booking).not.toContain(loginLink);
+    expect(membership).not.toContain(membershipCopy);
+    expect(membership).not.toContain(loginLink);
   });
 });
