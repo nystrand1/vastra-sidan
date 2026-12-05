@@ -60,6 +60,7 @@ a value: edit it on GitHub and re-run the workflow.
 | `STRIPE_WEBHOOK_SECRET` | From the production webhook endpoint in Stripe          |
 | `AWS_CLIENT_ID`, `AWS_CLIENT_SECRET` | SES                                        |
 | `SENTRY_AUTH_TOKEN`     | Source map upload                                       |
+| `THESPORTSDB_API_KEY`   | Optional: a paid TheSportsDB key. Unset uses the free key `123` |
 | `EC2_SSH_KEY`           | Private half of the `github-actions-deploy@nystrand1/vss-event` key in `~deploy/.ssh/authorized_keys` |
 
 **Variables**
@@ -72,7 +73,7 @@ a value: edit it on GitHub and re-run the workflow.
 | `PASSKEY_RP_ID`              | `vastrasidan.se` (the domain, no scheme) |
 | `NEXT_PUBLIC_WORDPRESS_URL`  | `https://api.vastrasidan.se`             |
 | `NEXT_PUBLIC_STRIPE_API_KEY` | Live publishable key                     |
-| `NEXT_PUBLIC_ENABLE_MEMBERSHIPS`, `NEXT_PUBLIC_ENABLE_LOGIN`, `NEXT_PUBLIC_ENABLE_AWAYGAMES`, `NEXT_PUBLIC_ENABLE_ANALYTICS`, `ENABLE_AWS_SES_EMAILS`, `USE_DEV_MODE` | `true`/`false`, leave unset for the default |
+| `NEXT_PUBLIC_ENABLE_MEMBERSHIPS`, `NEXT_PUBLIC_ENABLE_LOGIN`, `NEXT_PUBLIC_ENABLE_AWAYGAMES`, `NEXT_PUBLIC_ENABLE_ANALYTICS`, `NEXT_PUBLIC_ENABLE_REWIND`, `ENABLE_AWS_SES_EMAILS`, `USE_DEV_MODE` | `true`/`false`, leave unset for the default |
 | `CANCELLATION_URL`, `MEMBERSHIP_URL`, `API_URL`, `BOOKING_EMAIL` | As in Vercel        |
 | `SENTRY_PROJECT_NAME`        | As in Vercel                             |
 
@@ -569,3 +570,49 @@ CREATE INDEX `StripePayment_membershipId_idx` ON `StripePayment`(`membershipId`)
 ```
 
 </details>
+
+## Rewind ("Året som gått")
+
+Signed-in users see their away trips of a football year or a bandy season at `/aret-som-gatt`:
+trips, kilometres, hours on the road, points Sirius took, and a shareable image. Design:
+`docs/superpowers/specs/2026-12-05-rewind-design.md`.
+
+Trips count once they are linked to a Sirius match (or given a sport by hand). Matches come from
+TheSportsDB (football: Allsvenskan, Svenska Cupen) and Profixio (bandy: Elitserien, Svenska
+Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
+`www.profixio.com`.
+
+1. **Schema.** `pnpm prisma db push` against the database (adds `SiriusMatch` and three nullable
+   columns on `VastraEvent`; nothing is dropped). Push before deploying the code.
+2. **Daily sync.** Add a daily WP-Cron event in `themes/storefront/inc/vss-functions.php`, like the
+   other cron jobs, that POSTs to
+   `https://www.vastrasidan.se/api/trpc/cron.syncSiriusMatches?cron-key=<CRON_KEY>`. It fetches the
+   current seasons and links new trips to their matches. A source that fails is reported to Sentry
+   ("Rewind: … sync failed") and the other still syncs.
+3. **Backfill once** after the first deploy, and after adding a season (the daily sync only fetches
+   current seasons). With the invocation in "User accounts rollout":
+   ```bash
+   SKIP_ENV_VALIDATION=true NODE_ENV=production DATABASE_URL='mysql://vss:…@127.0.0.1:3307/vss_prod' \
+     pnpm script scripts/rewind/backfill-sirius-matches.ts
+   ```
+   It syncs every configured season, or only those named with `--football 2026,2026-2027`
+   (Allsvenskan, Svenska Cupen) or `--bandy 2025/26,2026/27`, and prints how many matches it stored and trips it linked.
+   TheSportsDB's free key allows about 30 requests a minute, so a full football backfill takes a
+   couple of minutes.
+4. **Check `/admin/rewind`** for trips without a match (European games, a trip with an odd name)
+   or without a known distance. Pick the match or just the sport there. A distance comes from the
+   table in `src/server/utils/rewind/distances.ts`: add new opponents' arenas there.
+5. **Launch.** Set `NEXT_PUBLIC_ENABLE_REWIND=true` (Production variable) and redeploy; the flag is
+   inlined at build time. Users see a rewind once its `opensAt` has passed. Admins see every
+   configured rewind early, to check it.
+
+**Once a season** (in `src/server/utils/rewind/config.ts`):
+
+- Football: add next year's Allsvenskan season and the new Svenska Cupen season to
+  `FOOTBALL_COMPETITIONS`.
+- Bandy: add the new Profixio league and team IDs to `BANDY_COMPETITIONS`, from the URL of
+  Sirius's team page on Profixio: `https://www.profixio.com/app/leagueid<league>/teams/<team>`.
+- Add a `REWINDS` entry with its `opensAt`: football in early December, bandy after the final in
+  March.
+- Teams promoted to the top flight may need an alias in `src/server/utils/rewind/teams.ts` (when
+  TheSportsDB or Profixio spells the name differently from the trip) and a distance.
