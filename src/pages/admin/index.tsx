@@ -43,6 +43,16 @@ export default function Admin() {
         <p className="text-4xl">{upcomingEvents.length}</p>
         <ButtonLink href="/admin/events" className="w-full">Se alla bussresor</ButtonLink>
       </Card>
+      {featureFlags.ENABLE_REWIND && (
+        <Card
+          title="Året som gått"
+          className="w-full md:w-96 space-y-0 md:h-52"
+          contentClassName="flex flex-col justify-between"
+        >
+          <p>Koppla resor till matcher så att de räknas i medlemmarnas återblick.</p>
+          <ButtonLink href="/admin/rewind" className="w-full">Hantera resor</ButtonLink>
+        </Card>
+      )}
     </div>
   )
 }
