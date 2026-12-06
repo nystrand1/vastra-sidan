@@ -18,6 +18,8 @@ type Participant = inferRouterOutputs<AppRouter>['eventPayment']['getManagableBo
   transport: TransportLabels
   /** Called after a change (cancel, bus change, transfer) so the page reloads its data. */
   onChanged: () => Promise<unknown>
+  /** Show the name, email and price. Off where the seat's row above already shows them. */
+  showDetails?: boolean
 };
 
 export const ParticipantInfo = ({
@@ -38,7 +40,8 @@ export const ParticipantInfo = ({
     youth,
     transferred,
     transferDisabled,
-    onChanged
+    onChanged,
+    showDetails = true
   }: Participant ) => {
   const { mutateAsync: cancelBooking } = api.eventPayment.cancelBooking.useMutation();
   const { mutateAsync: changeBus, isPending: isChangingBus } = api.eventPayment.changeBus.useMutation();
@@ -108,9 +111,13 @@ export const ParticipantInfo = ({
 
   return (
     <div className="pt-2">
-      <p>Namn: {name}</p>
-      <p>Email: {email}</p>
-      <p>Pris: {payAmount} kr</p>
+      {showDetails && (
+        <>
+          <p>Namn: {name}</p>
+          <p>Email: {email}</p>
+          <p>Pris: {payAmount} kr</p>
+        </>
+      )}
       {note && (
         <p>Övrigt: {note}</p>
       )}
