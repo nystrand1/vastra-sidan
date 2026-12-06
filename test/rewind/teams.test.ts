@@ -9,6 +9,10 @@ describe("team names", () => {
     expect(teamKey("Edsbyn")).toBe(teamKey("Edsbyns IF Bandyförening"));
     expect(teamKey("Villa Lidköping")).toBe(teamKey("Villa-Lidköping BK"));
     expect(teamKey("Häcken")).toBe(teamKey("Hacken"));
+    // TheSportsDB spells some clubs with ae for ä, oe for ö and aa for å
+    expect(teamKey("Västerås SK")).toBe(teamKey("Vaesteraas SK"));
+    expect(teamKey("Mjällby AIF")).toBe(teamKey("Mjaellby AIF"));
+    expect(teamKey("Örebro SK")).toBe(teamKey("Oerebro SK"));
     expect(teamKey("Öster")).toBe(teamKey("Osters IF"));
     expect(teamKey("Hammarby")).toBe(teamKey("Hammarby IF"));
     expect(teamKey("Broberg/Söderhamn")).toBe(teamKey("Broberg/Söderhamn BIF"));
