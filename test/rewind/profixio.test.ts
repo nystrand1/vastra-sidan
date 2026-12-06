@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BANDY_COMPETITIONS } from "~/server/utils/rewind/config";
 import { fetchBandyMatches, parseProfixioTeamPage } from "~/server/utils/rewind/sources/profixio";
-import { teamKey } from "~/server/utils/rewind/teams";
 import { profixioTeamPage, readFixture } from "../mocks/profixio";
 
 const elitserien = BANDY_COMPETITIONS.find((c) => c.leagueId === "17893")!;
@@ -23,7 +22,6 @@ describe("bandy matches from Profixio", () => {
       awayTeam: "Hammarby IF",
       venue: null,
       siriusHome: true,
-      opponent: teamKey("Hammarby IF"),
       siriusGoals: 5,
       opponentGoals: 4
     });
@@ -34,7 +32,7 @@ describe("bandy matches from Profixio", () => {
       competitionType: "LEAGUE",
       kickoff: new Date("2025-10-11T15:00:00Z"),
       siriusHome: false,
-      opponent: teamKey("Vetlanda BK"),
+      homeTeam: "Vetlanda BK",
       siriusGoals: 3,
       opponentGoals: 3
     });

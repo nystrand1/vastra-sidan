@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { teamKey } from "~/server/utils/rewind/teams";
+import { matchOpponent, teamKey } from "~/server/utils/rewind/teams";
 import { fetchFootballMatches } from "~/server/utils/rewind/sources/theSportsDb";
 import { footballRound, tsdbEvent } from "../mocks/theSportsDb";
 
@@ -38,7 +38,6 @@ describe("football matches from TheSportsDB", () => {
         awayTeam: "Sirius",
         venue: "Stora Valla",
         siriusHome: false,
-        opponent: teamKey("Degerfors"),
         siriusGoals: 3,
         opponentGoals: 0
       }
@@ -52,7 +51,8 @@ describe("football matches from TheSportsDB", () => {
 
     const [match] = await fetch2026();
 
-    expect(match).toMatchObject({ siriusHome: true, opponent: teamKey("Djurgården"), siriusGoals: 1, opponentGoals: 0 });
+    expect(match).toMatchObject({ siriusHome: true, siriusGoals: 1, opponentGoals: 0 });
+    expect(matchOpponent(match!)).toBe(teamKey("Djurgården"));
   });
 
   it("leaves the score empty for a match not yet played", async () => {

@@ -3,7 +3,7 @@ import { addDays, addHours } from "date-fns";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { linkEventsToMatches, syncSiriusMatches, upsertSiriusMatches } from "~/server/utils/rewind/syncMatches";
-import { teamKey } from "~/server/utils/rewind/teams";
+import { type SiriusMatchInput } from "~/server/utils/rewind/sources/types";
 import { cronCaller, publicCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
 import { createEvent, createSiriusMatch } from "../helpers/factories";
@@ -23,7 +23,7 @@ describe("linking trips to matches", () => {
     const event = await createEvent({ name: "Hammarby - 26 december", departure });
     const match = await createSiriusMatch({
       sport: "BANDY",
-      opponent: teamKey("Hammarby IF"),
+      homeTeam: "Hammarby IF",
       kickoff: new Date("2026-12-26T12:15:00Z")
     });
 
@@ -35,7 +35,7 @@ describe("linking trips to matches", () => {
   it("does not link a match more than 36 hours after departure, or before it", async () => {
     const late = await createEvent({ name: "Hammarby - 26 december", departure });
     const early = await createEvent({ name: "Hammarby - 26 december", departure: addDays(departure, 3) });
-    await createSiriusMatch({ opponent: teamKey("Hammarby"), kickoff: addHours(departure, 37) });
+    await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 37) });
 
     await linkEventsToMatches(prisma);
 
@@ -45,7 +45,7 @@ describe("linking trips to matches", () => {
 
   it("links when the WordPress name and the source spell the opponent differently", async () => {
     const event = await createEvent({ name: "IFK Göteborg - 29 november", departure });
-    const match = await createSiriusMatch({ opponent: teamKey("IFK Gothenburg"), kickoff: addHours(departure, 6) });
+    const match = await createSiriusMatch({ homeTeam: "IFK Gothenburg", kickoff: addHours(departure, 6) });
 
     await linkEventsToMatches(prisma);
 
@@ -54,7 +54,7 @@ describe("linking trips to matches", () => {
 
   it("does not link a match against another opponent the same day", async () => {
     const event = await createEvent({ name: "Hammarby - 26 december", departure });
-    await createSiriusMatch({ opponent: teamKey("Kalmar"), kickoff: addHours(departure, 6) });
+    await createSiriusMatch({ homeTeam: "Kalmar", kickoff: addHours(departure, 6) });
 
     await linkEventsToMatches(prisma);
 
@@ -63,7 +63,7 @@ describe("linking trips to matches", () => {
 
   it("does not link an away trip to a Sirius home match", async () => {
     const event = await createEvent({ name: "Hammarby - 26 december", departure });
-    await createSiriusMatch({ opponent: teamKey("Hammarby"), siriusHome: true, kickoff: addHours(departure, 4) });
+    await createSiriusMatch({ homeTeam: "Sirius", awayTeam: "Hammarby", siriusHome: true, kickoff: addHours(departure, 4) });
 
     await linkEventsToMatches(prisma);
 
@@ -72,7 +72,7 @@ describe("linking trips to matches", () => {
 
   it("never changes a manually linked trip", async () => {
     const event = await createEvent({ name: "Hammarby - 26 december", departure });
-    await createSiriusMatch({ opponent: teamKey("Hammarby"), kickoff: addHours(departure, 4) });
+    await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 4) });
     await prisma.vastraEvent.update({
       where: { id: event.id },
       data: { matchLinkedManually: true, sport: "FOTBOLL", siriusMatchId: null }
@@ -85,7 +85,7 @@ describe("linking trips to matches", () => {
 
   it("updates a rescheduled match and unlinks a trip it no longer fits", async () => {
     const event = await createEvent({ name: "Hammarby - 26 december", departure });
-    const match = await createSiriusMatch({ opponent: teamKey("Hammarby"), kickoff: addHours(departure, 4) });
+    const match = await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 4) });
     await linkEventsToMatches(prisma);
     const { id: _id, createdAt: _c, updatedAt: _u, ...stored } = match;
 
@@ -96,6 +96,108 @@ describe("linking trips to matches", () => {
     expect((await prisma.siriusMatch.findFirstOrThrow()).kickoff).toEqual(addDays(departure, 3));
     expect(await eventById(event.id)).toMatchObject({ siriusMatchId: null, sport: null });
     expect(result.unlinked).toBe(1);
+  });
+  it("links by the teams' names as spelled now, not by a key stored when the match was synced", async () => {
+    // Profixio's "Sandviken" and the trip's "Sandvikens AIK" are one club only through an alias
+    const event = await createEvent({ name: "Sandvikens AIK - 26 december", departure });
+    const match = await createSiriusMatch({ sport: "BANDY", homeTeam: "Sandviken", kickoff: addHours(departure, 6) });
+
+    await linkEventsToMatches(prisma);
+
+    expect((await eventById(event.id)).siriusMatchId).toBe(match.id);
+  });
+
+  it("keeps a trip linked to a match already played, even once it no longer fits", async () => {
+    const past = new Date("2026-05-10T08:00:00Z");
+    const event = await createEvent({ name: "Hammarby - 10 maj", departure: past });
+    const match = await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(past, 5), siriusGoals: 1, opponentGoals: 0 });
+    await linkEventsToMatches(prisma);
+    // Renamed in WordPress: the name no longer points to Hammarby
+    await prisma.vastraEvent.update({ where: { id: event.id }, data: { name: "Bortaresa - 10 maj" } });
+
+    await linkEventsToMatches(prisma);
+
+    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: match.id, sport: "FOTBOLL" });
+  });
+
+  it("prefers the men's team's match when both teams play the opponent", async () => {
+    const event = await createEvent({ name: "Hammarby - 26 december", departure });
+    await createSiriusMatch({ homeTeam: "Hammarby", team: "DAM", competition: "Elitettan", kickoff: addHours(departure, 3) });
+    const men = await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 6) });
+
+    await linkEventsToMatches(prisma);
+
+    expect((await eventById(event.id)).siriusMatchId).toBe(men.id);
+  });
+
+  it("does not link a match the source no longer lists", async () => {
+    const event = await createEvent({ name: "Hammarby - 26 december", departure });
+    const gone = await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 3) });
+    await prisma.siriusMatch.update({ where: { id: gone.id }, data: { missingFromSourceSince: new Date() } });
+    const listed = await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 4) });
+
+    await linkEventsToMatches(prisma);
+
+    expect((await eventById(event.id)).siriusMatchId).toBe(listed.id);
+  });
+
+  it("clears a trip's link when its match is deleted", async () => {
+    const event = await createEvent({ name: "Hammarby - 26 december", departure });
+    const match = await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 4) });
+    await linkEventsToMatches(prisma);
+    expect((await eventById(event.id)).siriusMatchId).toBe(match.id);
+
+    await prisma.siriusMatch.delete({ where: { id: match.id } });
+
+    expect((await eventById(event.id)).siriusMatchId).toBeNull();
+  });
+});
+
+describe("matches a source stops listing", () => {
+  const input = (externalId: string, overrides: Partial<SiriusMatchInput> = {}): SiriusMatchInput => ({
+    source: "THESPORTSDB",
+    externalId,
+    sport: "FOTBOLL",
+    team: "HERR",
+    competition: "Allsvenskan",
+    competitionType: "LEAGUE",
+    season: "2026",
+    kickoff: new Date("2026-05-10T13:00:00Z"),
+    homeTeam: "Kalmar",
+    awayTeam: "Sirius",
+    venue: null,
+    siriusHome: false,
+    siriusGoals: 2,
+    opponentGoals: 1,
+    ...overrides
+  });
+  const flagged = async () =>
+    (await prisma.siriusMatch.findMany({ where: { missingFromSourceSince: { not: null } } })).map((m) => m.externalId);
+
+  it("flags a stored match its competition's sync no longer returns, and clears it when it is back", async () => {
+    await upsertSiriusMatches(prisma, [input("a"), input("b")]);
+
+    await upsertSiriusMatches(prisma, [input("a")]);
+    expect(await flagged()).toEqual(["b"]);
+
+    await upsertSiriusMatches(prisma, [input("a"), input("b")]);
+    expect(await flagged()).toEqual([]);
+    // Flagged, never deleted: links to it stay
+    expect(await prisma.siriusMatch.count()).toBe(2);
+  });
+
+  it("only flags within the source, team, competition and season it got matches for", async () => {
+    await upsertSiriusMatches(prisma, [
+      input("league"),
+      input("cup", { competition: "Svenska Cupen", competitionType: "CUP", season: "2025-2026" }),
+      input("last-year", { season: "2025" }),
+      input("women", { team: "DAM", competition: "Elitettan" }),
+      input("bandy", { source: "PROFIXIO", sport: "BANDY", competition: "Elitserien", season: "2025/26" })
+    ]);
+
+    await upsertSiriusMatches(prisma, [input("replayed")]);
+
+    expect(await flagged()).toEqual(["league"]);
   });
 });
 

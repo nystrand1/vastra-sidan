@@ -584,7 +584,9 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
 
 1. **Schema.** `pnpm prisma db push` against the database (adds `SiriusMatch`, with its `team`
    column defaulting to `HERR`, and three nullable columns on `VastraEvent`; nothing is dropped).
-   Push before deploying the code.
+   Push before deploying the code. If an earlier version of this branch was already pushed, `db push`
+   asks to drop `SiriusMatch.opponent`: that column only held a key now worked out from the team
+   names, so `--accept-data-loss` loses nothing.
 2. **Daily sync.** Add a daily WP-Cron event in `themes/storefront/inc/vss-functions.php`, like the
    other cron jobs, that POSTs to
    `https://www.vastrasidan.se/api/trpc/cron.syncSiriusMatches?cron-key=<CRON_KEY>`. It fetches the
@@ -601,7 +603,9 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
    TheSportsDB's free key allows about 30 requests a minute, so a full football backfill takes a
    couple of minutes.
 4. **Check `/admin/rewind`** for trips without a match (European games, a trip with an odd name)
-   or without a known distance. Pick the match or just the sport there. A distance comes from the
+   or without a known distance. A match the source stops listing (re-keyed or replayed there) is
+   flagged in `SiriusMatch.missingFromSourceSince`, not deleted: trips keep their link to it, but
+   the sync links to the listed one and the season's stats leave the flagged one out. Pick the match or just the sport there. A distance comes from the
    table in `src/server/utils/rewind/distances.ts`: add new opponents' arenas there.
 5. **Let others test before launch (optional).** Admins already see the rewind with the flag off;
    to let other people (e.g. the board) try it with their own trips, without advertising accounts

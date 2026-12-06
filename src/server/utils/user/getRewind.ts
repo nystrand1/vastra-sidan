@@ -13,7 +13,7 @@ import { participantRefundState } from "~/server/utils/refunds";
 import { findRewind, periodLabel, periodRange, type RewindId } from "~/server/utils/rewind/config";
 import { oneWayKm } from "~/server/utils/rewind/distances";
 import { suggestSport } from "~/server/utils/rewind/suggestSport";
-import { opponentFromEventName, teamAbbreviation, teamKey } from "~/server/utils/rewind/teams";
+import { matchOpponent, opponentFromEventName, teamAbbreviation, teamKey } from "~/server/utils/rewind/teams";
 import { normaliseEmail } from "~/utils/email";
 import { REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
 import { isTrainEvent } from "~/utils/transport";
@@ -102,7 +102,7 @@ export interface Rewind {
 }
 
 const heldSeatInclude = {
-  event: true,
+  event: { include: { siriusMatch: true } },
   stripeRefunds: { select: { stripeRefundId: true, status: true } },
   transfers: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 }
 } satisfies Prisma.ParticipantInclude;
@@ -173,43 +173,26 @@ interface CountedTrip {
  * trips with no sport whose sport `suggestSport` guesses, e.g. from before trips were linked to
  * matches: only for counting destinations, never for results.
  */
-const tripsOfSport = async (
-  prisma: PrismaClient,
-  seats: HeldSeat[],
-  sport: Sport,
-  { guessUnlinked = false } = {}
-): Promise<CountedTrip[]> => {
+const tripsOfSport = (seats: HeldSeat[], sport: Sport, { guessUnlinked = false } = {}): CountedTrip[] => {
   const ofSport = (event: VastraEvent) =>
     event.sport === sport || (guessUnlinked && event.sport === null && suggestSport(event) === sport);
   const events = new Map(seats.filter((s) => ofSport(s.event)).map((s) => [s.event.id, s.event]));
-  const matchIds = [...events.values()].flatMap((e) => (e.siriusMatchId ? [e.siriusMatchId] : []));
-  const matches = new Map(
-    (await prisma.siriusMatch.findMany({ where: { id: { in: matchIds } } })).map((m) => [m.id, m])
-  );
   return [...events.values()]
-    .map((event) => {
-      const match = (event.siriusMatchId && matches.get(event.siriusMatchId)) || null;
-      return { event, match, date: match?.kickoff ?? event.date };
-    })
+    .map(({ siriusMatch, ...event }) => ({ event, match: siriusMatch, date: siriusMatch?.kickoff ?? event.date }))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 };
 
 /** The trips of one sport and period. */
-const countedTrips = async (prisma: PrismaClient, seats: HeldSeat[], id: RewindId) => {
+const countedTrips = (seats: HeldSeat[], id: RewindId) => {
   const { from, to } = periodRange(id);
-  return (await tripsOfSport(prisma, seats, id.sport)).filter((t) => t.date >= from && t.date < to);
+  return tripsOfSport(seats, id.sport).filter((t) => t.date >= from && t.date < to);
 };
 
 const opponentKey = (trip: CountedTrip) =>
-  trip.match?.opponent ?? teamKey(opponentFromEventName(trip.event.name));
+  trip.match ? matchOpponent(trip.match) : teamKey(opponentFromEventName(trip.event.name));
 
 /** See `Rewind.topOpponent`. */
-const topOpponentFor = async (
-  prisma: PrismaClient,
-  seats: HeldSeat[],
-  id: RewindId,
-  trips: CountedTrip[]
-): Promise<Rewind["topOpponent"]> => {
+const topOpponentFor = (seats: HeldSeat[], id: RewindId, trips: CountedTrip[]): Rewind["topOpponent"] => {
   const { to } = periodRange(id);
   const visited = new Map<string, { opponent: string; thisPeriod: number }>();
   for (const trip of trips) {
@@ -219,7 +202,7 @@ const topOpponentFor = async (
   }
   type Visits = NonNullable<Rewind["topOpponent"]>["visits"];
   const history = new Map<string, { trips: number; since: Date; visits: Visits }>();
-  for (const trip of await tripsOfSport(prisma, seats, id.sport, { guessUnlinked: true })) {
+  for (const trip of tripsOfSport(seats, id.sport, { guessUnlinked: true })) {
     const key = opponentKey(trip);
     if (trip.date >= to || !visited.has(key)) continue;
     const seen = history.get(key) ?? { trips: 0, since: trip.date, visits: [] };
@@ -262,7 +245,7 @@ const periodSeats = async (prisma: PrismaClient, id: RewindId) => {
   const seats = await heldSeats(prisma, {
     event: { sport: id.sport, date: { gte: new Date(from.getTime() - 2 * DAY_MS), lt: to } }
   });
-  const periodTrips = new Set((await countedTrips(prisma, seats, id)).map((t) => t.event.id));
+  const periodTrips = new Set(countedTrips(seats, id).map((t) => t.event.id));
   return seats.filter((seat) => periodTrips.has(seat.eventId));
 };
 
@@ -318,7 +301,7 @@ const byGroup = (a: ResultGroup, b: ResultGroup) =>
 export const getRewind = async (prisma: PrismaClient, email: string, id: RewindId): Promise<Rewind> => {
   const userEmail = normaliseEmail(email);
   const mySeats = await heldSeats(prisma, { email: userEmail });
-  const trips = await countedTrips(prisma, mySeats, id);
+  const trips = countedTrips(mySeats, id);
   const { from, to } = periodRange(id);
 
   const record = { won: 0, drawn: 0, lost: 0 };
@@ -336,7 +319,7 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
 
   for (const { event, match, date } of trips) {
     const opponent = opponentFromEventName(event.name);
-    const key = match?.opponent ?? teamKey(opponent);
+    const key = match ? matchOpponent(match) : teamKey(opponent);
 
     const destination = oneWayKm(id.sport, key);
     if (destination) {
@@ -394,7 +377,7 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
   const totalKm = trips.length > 0 && knownDistance === 0 ? null : km;
 
   const awayMatches = await prisma.siriusMatch.findMany({
-    where: { sport: id.sport, team: STATS_TEAM, siriusHome: false, kickoff: { gte: from, lt: to } }
+    where: { sport: id.sport, team: STATS_TEAM, siriusHome: false, missingFromSourceSince: null, kickoff: { gte: from, lt: to } }
   });
   const withYou = winRate(trips.flatMap((t) => (t.match?.team === STATS_TEAM ? [t.match] : [])));
   const overall = winRate(awayMatches);
@@ -403,7 +386,13 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
   // The title was decided at the period's last league game
   const lastLeagueGame = champions
     ? await prisma.siriusMatch.findFirst({
-        where: { sport: id.sport, team: STATS_TEAM, competitionType: CompetitionType.LEAGUE, kickoff: { gte: from, lt: to } },
+        where: {
+          sport: id.sport,
+          team: STATS_TEAM,
+          competitionType: CompetitionType.LEAGUE,
+          missingFromSourceSince: null,
+          kickoff: { gte: from, lt: to }
+        },
         orderBy: { kickoff: "desc" }
       })
     : null;
@@ -430,7 +419,7 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     goals,
     biggestWin,
     longestTrip,
-    topOpponent: await topOpponentFor(prisma, mySeats, id, trips),
+    topOpponent: topOpponentFor(mySeats, id, trips),
     perMonth,
     luckyCharm: withYou !== null && overall !== null ? { withYou, overall } : null,
     topPercent: topPercentFor(everyone, trips),

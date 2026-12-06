@@ -9,7 +9,6 @@ import {
 } from "~/generated/prisma/client";
 import { addDays, addMonths, subDays, subMonths } from "date-fns";
 import { type SiriusMatchInput } from "~/server/utils/rewind/sources/types";
-import { teamKey } from "~/server/utils/rewind/teams";
 import { type z } from "zod";
 import {
   type adminAddMemberSchema,
@@ -252,7 +251,6 @@ export const createSiriusMatch = (overrides: Partial<SiriusMatchInput> = {}) => 
       awayTeam: "Sirius",
       venue: null,
       siriusHome: false,
-      opponent: teamKey("Kalmar"),
       siriusGoals: 2,
       opponentGoals: 1,
       ...overrides

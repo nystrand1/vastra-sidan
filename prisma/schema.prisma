@@ -141,26 +141,27 @@ enum Role {
 }
 
 model VastraEvent {
-  id               String        @id @default(cuid())
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  name             String
-  description      String        @db.Text
-  date             DateTime
-  defaultPrice     Float
-  memberPrice      Float
-  youthPrice       Float
-  youthMemberPrice Float
-  active           Boolean       @default(true)
-  refundable       Boolean       @default(true)
-  participants     Participant[]
-  buses            Bus[]
-  /// The Sirius match this trip went to (no relation at DB level). Set by the daily sync or an admin.
+  id                  String        @id @default(cuid())
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  name                String
+  description         String        @db.Text
+  date                DateTime
+  defaultPrice        Float
+  memberPrice         Float
+  youthPrice          Float
+  youthMemberPrice    Float
+  active              Boolean       @default(true)
+  refundable          Boolean       @default(true)
+  participants        Participant[]
+  buses               Bus[]
+  /// The Sirius match this trip went to. Set by the daily sync or an admin; cleared if the match is deleted.
   siriusMatchId       String?
+  siriusMatch         SiriusMatch?  @relation(fields: [siriusMatchId], references: [id], onDelete: SetNull)
   /// Football or bandy: from the linked match, or set by an admin. Never guessed.
   sport               Sport?
   /// An admin set the match or sport by hand: the sync leaves this trip alone.
-  matchLinkedManually Boolean @default(false)
+  matchLinkedManually Boolean       @default(false)
 
   @@index([siriusMatchId])
 }
@@ -189,29 +190,33 @@ enum MatchSource {
 
 /// Every Sirius match (home and away), synced daily from TheSportsDB (football) and Profixio (bandy).
 model SiriusMatch {
-  id              String          @id @default(cuid())
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  source          MatchSource
-  externalId      String
-  sport           Sport
-  team            SiriusTeam      @default(HERR)
-  competition     String
-  competitionType CompetitionType
-  /// "2026" for football, "2025/26" for bandy
-  season          String
-  kickoff         DateTime
-  homeTeam        String
-  awayTeam        String
-  venue           String?
-  siriusHome      Boolean
-  /// The opponent's teamKey (src/server/utils/rewind/teams.ts)
-  opponent        String
-  siriusGoals     Int?
-  opponentGoals   Int?
+  id                     String          @id @default(cuid())
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  source                 MatchSource
+  externalId             String
+  sport                  Sport
+  team                   SiriusTeam      @default(HERR)
+  competition            String
+  competitionType        CompetitionType
+  /// The source's own season label: "2026" or "2025-2026" (TheSportsDB), "2025/26" (Profixio).
+  /// Rewinds use kickoff, not this.
+  season                 String
+  kickoff                DateTime
+  homeTeam               String
+  awayTeam               String
+  venue                  String?
+  /// The opponent is whichever of homeTeam and awayTeam isn't Sirius (`matchOpponent` in teams.ts)
+  siriusHome             Boolean
+  siriusGoals            Int?
+  opponentGoals          Int?
+  /// When a complete sync of its competition and season stopped returning it (re-keyed or replayed
+  /// by the source). Kept, so links to it stay, but no longer linked to or counted in the season's stats.
+  missingFromSourceSince DateTime?
+  trips                  VastraEvent[]
 
   @@unique([source, externalId])
-  @@index([sport, kickoff])
+  @@index([kickoff])
 }
 
 model Bus {

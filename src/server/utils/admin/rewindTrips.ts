@@ -4,22 +4,18 @@ import { type PrismaClient, type Sport } from "~/generated/prisma/client";
 import { oneWayKm } from "~/server/utils/rewind/distances";
 import { suggestSport } from "~/server/utils/rewind/suggestSport";
 import { linkEventsToMatches } from "~/server/utils/rewind/syncMatches";
-import { opponentFromEventName, teamKey } from "~/server/utils/rewind/teams";
+import { matchOpponent, opponentFromEventName, teamKey } from "~/server/utils/rewind/teams";
 
 /** Past trips with their match and sport, newest first: what the rewind will count. */
 export const getRewindTrips = async (prisma: PrismaClient) => {
   const events = await prisma.vastraEvent.findMany({
     where: { date: { lte: new Date() } },
     orderBy: { date: "desc" },
-    select: { id: true, name: true, description: true, date: true, sport: true, siriusMatchId: true, matchLinkedManually: true }
+    select: { id: true, name: true, description: true, date: true, sport: true, siriusMatch: true, matchLinkedManually: true }
   });
-  const matchIds = events.flatMap((e) => (e.siriusMatchId ? [e.siriusMatchId] : []));
-  const matches = new Map(
-    (await prisma.siriusMatch.findMany({ where: { id: { in: matchIds } } })).map((m) => [m.id, m])
-  );
   return events.map((event) => {
-    const match = (event.siriusMatchId && matches.get(event.siriusMatchId)) || null;
-    const opponentKey = match?.opponent ?? teamKey(opponentFromEventName(event.name));
+    const match = event.siriusMatch;
+    const opponentKey = match ? matchOpponent(match) : teamKey(opponentFromEventName(event.name));
     return {
       eventId: event.id,
       name: event.name,
@@ -45,7 +41,8 @@ export const getSiriusMatchCandidates = async (prisma: PrismaClient, eventId: st
   const event = await prisma.vastraEvent.findUnique({ where: { id: eventId } });
   if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "Resan hittades inte" });
   return prisma.siriusMatch.findMany({
-    where: { kickoff: { gte: subDays(event.date, 3), lte: addDays(event.date, 3) } },
+    // A match its source no longer lists was re-keyed or replayed there: the listed one is the one to pick
+    where: { kickoff: { gte: subDays(event.date, 3), lte: addDays(event.date, 3) }, missingFromSourceSince: null },
     orderBy: { kickoff: "asc" }
   });
 };

@@ -8,7 +8,6 @@ import {
   StripeRefundStatus
 } from "~/generated/prisma/client";
 import { type RewindId } from "~/server/utils/rewind/config";
-import { teamKey } from "~/server/utils/rewind/teams";
 import { getRewind } from "~/server/utils/user/getRewind";
 import { prisma } from "../helpers/db";
 import { createEvent, createSiriusMatch, participantInput } from "../helpers/factories";
@@ -54,7 +53,6 @@ const trip = async ({
     homeTeam: opponent,
     awayTeam: "Sirius",
     siriusHome: false,
-    opponent: teamKey(opponent),
     siriusGoals,
     opponentGoals
   });
@@ -156,7 +154,7 @@ describe("which trips count", () => {
       consent: true
     });
     const kickoff = new Date("2026-06-01T15:00:00Z");
-    const match = await createSiriusMatch({ opponent: teamKey("Kalmar"), kickoff });
+    const match = await createSiriusMatch({ homeTeam: "Kalmar", kickoff });
     await prisma.vastraEvent.update({
       where: { id: event.id },
       data: { date: subHours(kickoff, 6), siriusMatchId: match.id, sport: "FOTBOLL" }
@@ -306,6 +304,18 @@ describe("stats", () => {
     await createSiriusMatch({ kickoff: new Date("2026-08-01T15:00:00Z") });
 
     expect((await rewind("me@x.se")).perfectSeason).toBeNull();
+  });
+
+  it("leaves a match the source no longer lists out of the win rate and the perfect season", async () => {
+    await seat(await trip({ siriusGoals: 2, opponentGoals: 0 }), "me@x.se");
+    // A duplicate the source replaced: Sirius never played it
+    const { match } = await trip({ siriusGoals: 0, opponentGoals: 3, kickoff: new Date("2026-06-14T13:00:00Z") });
+    await prisma.siriusMatch.update({ where: { id: match.id }, data: { missingFromSourceSince: new Date() } });
+
+    const r = await rewind("me@x.se");
+
+    expect(r.luckyCharm).toEqual({ withYou: 1, overall: 1 });
+    expect(r.perfectSeason).toMatchObject({ matches: 1 });
   });
 
   it("maps where I went: each city once, in the order I first went there", async () => {

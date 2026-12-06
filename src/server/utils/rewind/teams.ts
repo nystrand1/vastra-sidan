@@ -48,6 +48,13 @@ export const teamKey = (name: string): string => {
 
 export const isSirius = (name: string): boolean => teamKey(name) === "sirius";
 
+/**
+ * A match's opponent, as a teamKey: from the stored team names with the aliases as they are now, so
+ * adding an alias also reaches matches synced before it.
+ */
+export const matchOpponent = (match: { siriusHome: boolean; homeTeam: string; awayTeam: string }): string =>
+  teamKey(match.siriusHome ? match.awayTeam : match.homeTeam);
+
 /** The opponent in an event name built by the WordPress sync: "{enemyTeam} - {dd MMMM}". */
 export const opponentFromEventName = (eventName: string): string => {
   const separator = eventName.lastIndexOf(" - ");

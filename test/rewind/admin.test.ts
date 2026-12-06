@@ -2,7 +2,6 @@ import { addDays, addHours, subDays } from "date-fns";
 import { describe, expect, it } from "vitest";
 import { linkEventsToMatches } from "~/server/utils/rewind/syncMatches";
 import { suggestSport } from "~/server/utils/rewind/suggestSport";
-import { teamKey } from "~/server/utils/rewind/teams";
 import { adminCaller, userCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
 import { createEvent, createSiriusMatch } from "../helpers/factories";
@@ -21,7 +20,7 @@ describe("admin: trips for the rewind", () => {
 
   it("lists past trips with their match, suggestion and missing distance", async () => {
     const linked = await createEvent({ name: "Kalmar - 1 maj", departure });
-    const match = await createSiriusMatch({ opponent: teamKey("Kalmar"), kickoff: addHours(departure, 5) });
+    const match = await createSiriusMatch({ homeTeam: "Kalmar", kickoff: addHours(departure, 5) });
     const unmatched = await createEvent({ name: "Malmö FF - 2 maj", departure: subDays(departure, 1) });
     const farAway = await createEvent({ name: "Okänt FK - 3 maj", departure: subDays(departure, 2) });
     await prisma.vastraEvent.update({ where: { id: farAway.id }, data: { sport: "FOTBOLL", matchLinkedManually: true } });
@@ -46,6 +45,14 @@ describe("admin: trips for the rewind", () => {
     expect(candidates.map((m) => m.id)).toEqual([near.id]);
   });
 
+  it("does not offer a match the source no longer lists", async () => {
+    const event = await createEvent({ name: "Europa - 1 aug", departure });
+    const gone = await createSiriusMatch({ kickoff: addDays(departure, 1) });
+    await prisma.siriusMatch.update({ where: { id: gone.id }, data: { missingFromSourceSince: new Date() } });
+
+    expect(await adminCaller().admin.getSiriusMatchCandidates({ eventId: event.id })).toEqual([]);
+  });
+
   it("links a match by hand and keeps it through the next sync", async () => {
     const event = await createEvent({ name: "Fel namn - 1 maj", departure });
     const match = await createSiriusMatch({ sport: "BANDY", kickoff: addHours(departure, 5) });
@@ -66,7 +73,7 @@ describe("admin: trips for the rewind", () => {
 
   it("returns a trip to automatic linking when both are cleared", async () => {
     const event = await createEvent({ name: "Kalmar - 1 maj", departure });
-    const match = await createSiriusMatch({ opponent: teamKey("Kalmar"), kickoff: addHours(departure, 5) });
+    const match = await createSiriusMatch({ homeTeam: "Kalmar", kickoff: addHours(departure, 5) });
     await adminCaller().admin.linkTrip({ eventId: event.id, siriusMatchId: null, sport: "BANDY" });
 
     await adminCaller().admin.linkTrip({ eventId: event.id, siriusMatchId: null, sport: null });

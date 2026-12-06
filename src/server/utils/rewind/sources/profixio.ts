@@ -2,7 +2,7 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { parse, type HTMLElement } from "node-html-parser";
 import { CompetitionType, MatchSource, Sport } from "~/generated/prisma/client";
 import { BANDY_COMPETITIONS, bandySeasonOf, type BandyCompetition } from "~/server/utils/rewind/config";
-import { isSirius, teamKey } from "~/server/utils/rewind/teams";
+import { isSirius } from "~/server/utils/rewind/teams";
 import { type SiriusMatchInput } from "./types";
 
 const TIME_ZONE = "Europe/Stockholm";
@@ -52,7 +52,6 @@ const parseRow = (row: HTMLElement, competition: BandyCompetition): SiriusMatchI
     // The classic page only shows the arena for unplayed matches
     venue: null,
     siriusHome,
-    opponent: teamKey(siriusHome ? awayTeam : homeTeam),
     siriusGoals: siriusHome ? homeGoals : awayGoals,
     opponentGoals: siriusHome ? awayGoals : homeGoals
   };

@@ -1,7 +1,7 @@
 import { MatchSource, Sport } from "~/generated/prisma/client";
 import { env } from "~/env.mjs";
 import { FOOTBALL_COMPETITIONS, type FootballCompetition } from "~/server/utils/rewind/config";
-import { isSirius, teamKey } from "~/server/utils/rewind/teams";
+import { isSirius } from "~/server/utils/rewind/teams";
 import { type SiriusMatchInput } from "./types";
 
 interface TsdbEvent {
@@ -35,7 +35,6 @@ const toMatch = (event: TsdbEvent, competition: FootballCompetition): SiriusMatc
     awayTeam: event.strAwayTeam,
     venue: event.strVenue || null,
     siriusHome,
-    opponent: teamKey(siriusHome ? event.strAwayTeam : event.strHomeTeam),
     siriusGoals: siriusHome ? homeGoals : awayGoals,
     opponentGoals: siriusHome ? awayGoals : homeGoals
   };
