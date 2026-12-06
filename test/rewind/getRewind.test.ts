@@ -103,6 +103,24 @@ const seat = async (
   return participant;
 };
 
+/** Hands a seat over to `to` at `at`, the way transferBooking does: the seat takes their email. */
+const transfer = async (participant: { id: string; name: string; email: string; phone: string }, to: string, at = new Date()) => {
+  await prisma.participant.update({ where: { id: participant.id }, data: { name: "Ny resenär", email: to, userEmail: to } });
+  await prisma.participantTransfer.create({
+    data: {
+      participantId: participant.id,
+      previousToken: `token_${participant.id}`,
+      fromName: participant.name,
+      fromEmail: participant.email,
+      fromPhone: participant.phone,
+      toName: "Ny resenär",
+      toEmail: to,
+      toPhone: "0701111111",
+      createdAt: at
+    }
+  });
+};
+
 describe("which trips count", () => {
   it("counts each trip once, even with several seats on it", async () => {
     const t = await trip();
@@ -336,6 +354,31 @@ describe("stats", () => {
     await trip();
 
     expect((await rewind("me@x.se")).season).toEqual({ travellers: 3, trips: 2 });
+  });
+
+  it("counts a transferred seat only for whoever got it, among travellers too", async () => {
+    const [one, two] = await Promise.all([trip(), trip()]);
+    await seat(one, "me@x.se");
+    await seat(two, "me@x.se");
+    await transfer(await seat(one, "giver@x.se"), "taker@x.se");
+    await seat(two, "giver@x.se");
+
+    const mine = await rewind("me@x.se");
+    expect(mine.travelledWith).toBe(2);
+    expect(mine.season).toEqual({ travellers: 3, trips: 2 });
+    const giver = await rewind("giver@x.se");
+    expect(giver.trips).toBe(1);
+    expect(giver.topPercent).toBeNull();
+    expect((await rewind("taker@x.se")).trips).toBe(1);
+  });
+
+  it("times a transferred seat's booking from when it was handed over", async () => {
+    // Departs 2026-05-10 08:00
+    const t = await trip({ kickoff: new Date("2026-05-10T13:00:00Z") });
+    const given = await seat(t, "giver@x.se", { createdAt: new Date("2026-04-01T08:00:00Z") });
+    await transfer(given, "taker@x.se", new Date("2026-05-07T08:00:00Z"));
+
+    expect((await rewind("taker@x.se")).medianDaysBookedAhead).toBe(3);
   });
 
   it("counts bus and train trips, how early I book, and my first trip this year", async () => {

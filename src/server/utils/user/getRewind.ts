@@ -63,7 +63,8 @@ export interface Rewind {
 
 const heldSeatInclude = {
   event: true,
-  stripeRefunds: { select: { stripeRefundId: true, status: true } }
+  stripeRefunds: { select: { stripeRefundId: true, status: true } },
+  transfers: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 }
 } satisfies Prisma.ParticipantInclude;
 
 type HeldSeat = Prisma.ParticipantGetPayload<{ include: typeof heldSeatInclude }>;
@@ -92,6 +93,9 @@ const heldSeats = async (prisma: PrismaClient, where: Prisma.ParticipantWhereInp
     return !refund.refunded && !refund.pending;
   });
 };
+
+/** When the seat's holder got it: when it was booked, or handed over to them */
+const heldSince = (seat: HeldSeat) => (seat.transfers[0] ?? seat).createdAt.getTime();
 
 type Result = "won" | "drawn" | "lost";
 
@@ -274,7 +278,7 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     if (isTrainEvent(event)) transport.train++;
     else transport.bus++;
 
-    const bookedAt = Math.min(...mySeats.filter((s) => s.eventId === event.id).map((s) => s.createdAt.getTime()));
+    const bookedAt = Math.min(...mySeats.filter((s) => s.eventId === event.id).map(heldSince));
     daysAhead.push(Math.floor((event.date.getTime() - bookedAt) / DAY_MS));
   }
 
