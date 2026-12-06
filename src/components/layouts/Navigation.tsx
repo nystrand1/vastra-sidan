@@ -78,6 +78,9 @@ const MoreMenu = () => {
   );
 };
 
+/** Signed-out visitors are pointed to sign in only once accounts are launched. */
+const advertisesAccounts = featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_ACCOUNT_LINKS;
+
 /** Signed in, and allowed to see the account menu: everyone with login on, else admins only. */
 const showsAccountMenu = (user: AppSession["user"] | null): user is AppSession["user"] =>
   !!user && (featureFlags.ENABLE_LOGIN || user.role === Role.ADMIN);
@@ -109,6 +112,7 @@ const UserMenu = ({ className, onNavigate }: UserMenuProps) => {
       show: featureFlags.ENABLE_MEMBERSHIPS && featureFlags.ENABLE_LOGIN
     },
     { href: "/mina-bussresor", label: "Mina bussresor", show: featureFlags.ENABLE_LOGIN },
+    { href: "/aret-som-gatt", label: "Året som gått", show: featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_REWIND },
     { href: "/admin", label: "Admin", show: user?.role === Role.ADMIN },
     { href: "/konto", label: "Konto", show: featureFlags.ENABLE_LOGIN }
   ]);
@@ -206,7 +210,7 @@ export const Navigation = () => {
               </Link>
             </Button>
           )}
-          {!user && featureFlags.ENABLE_LOGIN && (
+          {!user && advertisesAccounts && (
             <Button
               className="!mb-0 mr-3"
               onClick={async (e) => {

@@ -1,5 +1,6 @@
 import {
   MembershipType,
+  Sport,
   StripePaymentStatus,
   StripeRefundStatus
 } from "~/generated/prisma/browser";
@@ -244,4 +245,10 @@ export const addFamilyMemberSchema = z.object({
     email: z.string().trim().toLowerCase().email(),
     phone: z.string().optional()
   })
+});
+
+/** One rewind: a sport and its period ("2026" for football, "2025-26" for bandy). */
+export const rewindIdSchema = z.object({
+  sport: z.nativeEnum(Sport),
+  period: z.string().regex(/^\d{4}(-\d{2})?$/)
 });

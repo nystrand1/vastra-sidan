@@ -1,10 +1,14 @@
 import {
+  CompetitionType,
+  MatchSource,
   MembershipType,
   Role,
+  Sport,
   StripePaymentStatus,
   type Membership
 } from "~/generated/prisma/client";
-import { addDays, addMonths, subMonths } from "date-fns";
+import { addDays, addMonths, subDays, subMonths } from "date-fns";
+import { type SiriusMatchInput } from "~/server/utils/rewind/sources/types";
 import { type z } from "zod";
 import {
   type adminAddMemberSchema,
@@ -229,4 +233,27 @@ export const createUser = async ({
     }
   });
   return { user };
+};
+
+/** A stored Sirius match. Defaults to a finished Allsvenskan away match a week ago. */
+export const createSiriusMatch = (overrides: Partial<SiriusMatchInput> = {}) => {
+  const n = next();
+  return prisma.siriusMatch.create({
+    data: {
+      source: MatchSource.THESPORTSDB,
+      externalId: `match-${n}`,
+      sport: Sport.FOOTBALL,
+      competition: "Allsvenskan",
+      competitionType: CompetitionType.LEAGUE,
+      season: "2026",
+      kickoff: subDays(new Date(), 7),
+      homeTeam: "Kalmar",
+      awayTeam: "Sirius",
+      venue: null,
+      siriusHome: false,
+      siriusGoals: 2,
+      opponentGoals: 1,
+      ...overrides
+    }
+  });
 };

@@ -43,7 +43,10 @@ const mockEvent: EventSignUpProps["participant"]["event"] = {
   createdAt: new Date(),
   updatedAt: new Date(),
   active: true,
-  refundable: true
+  refundable: true,
+  siriusMatchId: null,
+  sport: null,
+  matchLinkedManually: false
 };
 
 const mockParticipant: EventSignUpProps["participant"] = {
