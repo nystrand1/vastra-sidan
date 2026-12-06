@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSirius, opponentFromEventName, teamKey } from "~/server/utils/rewind/teams";
+import { isSirius, opponentFromEventName, teamAbbreviation, teamKey } from "~/server/utils/rewind/teams";
 
 describe("team names", () => {
   it("gives the same key to every spelling of a club", () => {
@@ -50,4 +50,16 @@ describe("team names", () => {
     expect(opponentFromEventName("Hammarby - 26 december")).toBe("Hammarby");
     expect(opponentFromEventName("Villa-Lidköping - 07 november")).toBe("Villa-Lidköping");
   });
+
+  it("abbreviates a club the way supporters do, by its key", () => {
+    expect(teamAbbreviation("FOTBOLL", "Malmö FF")).toBe("MFF");
+    expect(teamAbbreviation("FOTBOLL", "IFK Norrköping")).toBe("NOR");
+    expect(teamAbbreviation("FOTBOLL", "Västerås SK")).toBe("VSK");
+    expect(teamAbbreviation("BANDY", "Edsbyns IF Bandyförening")).toBe("EDS");
+  });
+
+  it("abbreviates an unknown club by its first three letters", () => {
+    expect(teamAbbreviation("FOTBOLL", "Okänt FK")).toBe("OKÄ");
+  });
 });
+

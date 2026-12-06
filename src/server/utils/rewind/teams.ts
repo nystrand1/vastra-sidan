@@ -1,3 +1,5 @@
+import { Sport } from "~/generated/prisma/client";
+
 /** Club-form words that say nothing about which club it is ("Hammarby IF" = "Hammarby"). */
 const FORM_WORDS = new Set(["if", "ik", "is", "bk", "ff", "aif", "bif", "bandyforening"]);
 
@@ -51,3 +53,52 @@ export const opponentFromEventName = (eventName: string): string => {
   const separator = eventName.lastIndexOf(" - ");
   return (separator === -1 ? eventName : eventName.slice(0, separator)).trim();
 };
+
+/** Short names supporters use, by teamKey. Add new opponents when they're promoted. */
+const ABBREVIATIONS: Record<Sport, Record<string, string>> = {
+  [Sport.FOTBOLL]: {
+    hammarby: "HIF",
+    djurgarden: "DIF",
+    aik: "AIK",
+    brommapojkarna: "BP",
+    vasteras: "VSK",
+    degerfors: "DEG",
+    norrkoping: "NOR",
+    elfsborg: "IFE",
+    "ifk varnamo": "IFKV",
+    "ifk goteborg": "IFK",
+    gais: "GAIS",
+    orgryte: "ÖIS",
+    hacken: "BKH",
+    oster: "ÖIF",
+    kalmar: "KFF",
+    halmstad: "HBK",
+    mjallby: "MAIF",
+    malmo: "MFF",
+    helsingborg: "HBG",
+    sundsvall: "GIF",
+    "varbergs bois": "VAR",
+    gefle: "GEF",
+    "orebro sk": "ÖSK"
+  },
+  [Sport.BANDY]: {
+    hammarby: "HIF",
+    vasteras: "VSK",
+    "tb vasteras": "TBV",
+    "sandvikens aik": "SAIK",
+    "broberg soderhamn": "BRO",
+    "bollnas goif": "BOL",
+    edsbyn: "EDS",
+    boltic: "BOG",
+    "villa lidkoping": "VLBK",
+    vetlanda: "VET",
+    "gripen trollhattan": "GRI",
+    "ifk vanersborg": "IFKV",
+    "aby tjureda": "ÅT",
+    frillesas: "FRI"
+  }
+};
+
+/** "MFF" for Malmö FF; an unknown club gets the first three letters of its name. */
+export const teamAbbreviation = (sport: Sport, name: string): string =>
+  ABBREVIATIONS[sport][teamKey(name)] ?? name.replace(/[^\p{L}]/gu, "").slice(0, 3).toUpperCase();

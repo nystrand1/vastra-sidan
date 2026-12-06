@@ -109,8 +109,11 @@ export const periodLabel = ({ sport, period }: RewindId): string =>
  */
 export interface RewindConfig extends RewindId {
   opensAt: Date;
-  /** A title Sirius won that period, shown on the summary card and the share image */
-  champions?: { title: string };
+  /**
+   * A title Sirius won that period, decided at the period's last league game. Whoever went to that
+   * game gets a card with `message`.
+   */
+  champions?: { title: string; message: string };
 }
 
 export const REWINDS: RewindConfig[] = [
@@ -118,7 +121,11 @@ export const REWINDS: RewindConfig[] = [
     sport: Sport.FOTBOLL,
     period: "2026",
     opensAt: new Date("2026-12-01T00:00:00+01:00"),
-    champions: { title: "Svenska mästare" }
+    champions: {
+      title: "Svenska mästare",
+      message:
+        "Du såg Sirius ta sitt historiska första SM-guld, stort tack för att du valde att göra det genom att ta tåget med Västra Sidan!"
+    }
   },
   { sport: Sport.BANDY, period: "2025-26", opensAt: new Date("2026-03-15T00:00:00+01:00") }
 ];

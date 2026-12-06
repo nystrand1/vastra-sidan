@@ -12,7 +12,7 @@ import { participantRefundState } from "~/server/utils/refunds";
 import { findRewind, periodLabel, periodRange, type RewindId } from "~/server/utils/rewind/config";
 import { oneWayKm } from "~/server/utils/rewind/distances";
 import { suggestSport } from "~/server/utils/rewind/suggestSport";
-import { opponentFromEventName, teamKey } from "~/server/utils/rewind/teams";
+import { opponentFromEventName, teamAbbreviation, teamKey } from "~/server/utils/rewind/teams";
 import { normaliseEmail } from "~/utils/email";
 import { REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
 import { isTrainEvent } from "~/utils/transport";
@@ -55,10 +55,24 @@ export interface Rewind {
   medianDaysBookedAhead: number | null;
   /** The user's first trip this period */
   firstTrip: { opponent: string; date: Date } | null;
-  /** The title Sirius won that period */
-  champions: { title: string } | null;
-  /** When the user went to every Sirius away game in the league that period */
-  perfectSeason: { competition: string; matches: number } | null;
+  /** Where the user went that period, each city once in the order first visited; for the map */
+  destinations: { city: string; lat: number; lng: number; trips: number; opponents: string[] }[];
+  /** The results of the user's matches that period, in date order */
+  results: { opponent: string; abbreviation: string; siriusGoals: number; opponentGoals: number; result: Result }[];
+  /**
+   * The title Sirius won that period. `sawItWon` is the period's last league game, where the title
+   * was decided, when the user went to it; `message` is what their card then says.
+   */
+  champions: {
+    title: string;
+    message: string;
+    sawItWon: { opponent: string; date: Date; siriusGoals: number | null; opponentGoals: number | null } | null;
+  } | null;
+  /**
+   * When the user went to every Sirius away game in the league that period. `travellers` is how
+   * many did (the user included).
+   */
+  perfectSeason: { competition: string; matches: number; travellers: number } | null;
 }
 
 const heldSeatInclude = {
@@ -192,12 +206,18 @@ const topOpponentFor = async (
     : null;
 };
 
-/** See `Rewind.perfectSeason`. */
-const perfectSeasonFor = (awayMatches: SiriusMatch[], trips: CountedTrip[]): Rewind["perfectSeason"] => {
+/** See `Rewind.perfectSeason`. `everyone` is every held seat on the period's trips. */
+const perfectSeasonFor = (awayMatches: SiriusMatch[], trips: CountedTrip[], everyone: HeldSeat[]): Rewind["perfectSeason"] => {
   const league = awayMatches.filter((m) => m.competitionType === CompetitionType.LEAGUE);
-  const attended = new Set(trips.flatMap((t) => (t.match ? [t.match.id] : [])));
-  if (league.length === 0 || !league.every((m) => attended.has(m.id))) return null;
-  return { competition: league[0]!.competition, matches: league.length };
+  const wentToAll = (attended: Set<string | null>) => league.every((m) => attended.has(m.id));
+  if (league.length === 0 || !wentToAll(new Set(trips.map((t) => t.match?.id ?? null)))) return null;
+  const matchesByEmail = new Map<string, Set<string | null>>();
+  for (const seat of everyone) {
+    const key = normaliseEmail(seat.email);
+    matchesByEmail.set(key, (matchesByEmail.get(key) ?? new Set()).add(seat.event.siriusMatchId));
+  }
+  const travellers = [...matchesByEmail.values()].filter(wentToAll).length;
+  return { competition: league[0]!.competition, matches: league.length, travellers };
 };
 
 /** Everyone's held seats on this sport's trips that period */
@@ -242,6 +262,8 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
   const perMonth: number[] = Array.from({ length: 12 }, () => 0);
   const transport = { bus: 0, train: 0 };
   const daysAhead: number[] = [];
+  const destinations = new Map<string, Rewind["destinations"][number]>();
+  const results: Rewind["results"] = [];
 
   for (const { event, match, date } of trips) {
     const opponent = opponentFromEventName(event.name);
@@ -249,6 +271,13 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
 
     const destination = oneWayKm(id.sport, key);
     if (destination) {
+      const { city, lat, lng } = destination;
+      const visited = destinations.get(city) ?? { city, lat, lng, trips: 0, opponents: [] };
+      destinations.set(city, {
+        ...visited,
+        trips: visited.trips + 1,
+        opponents: visited.opponents.includes(opponent) ? visited.opponents : [...visited.opponents, opponent]
+      });
       km += 2 * destination.km;
       if (!longestTrip || 2 * destination.km > longestTrip.km) {
         longestTrip = { opponent, city: destination.city, km: 2 * destination.km };
@@ -260,6 +289,13 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     const result = match ? resultOf(match) : null;
     if (match && result) {
       record[result]++;
+      results.push({
+        opponent,
+        abbreviation: teamAbbreviation(id.sport, opponent),
+        siriusGoals: match.siriusGoals!,
+        opponentGoals: match.opponentGoals!,
+        result
+      });
       goals.scored += match.siriusGoals!;
       goals.conceded += match.opponentGoals!;
       if (match.competitionType === CompetitionType.LEAGUE) points += POINTS[id.sport][result];
@@ -291,7 +327,15 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
   const withYou = winRate(trips.flatMap((t) => (t.match ? [t.match] : [])));
   const overall = winRate(awayMatches);
 
-  const championsTitle = findRewind(id)?.champions?.title;
+  const champions = findRewind(id)?.champions;
+  // The title was decided at the period's last league game
+  const lastLeagueGame = champions
+    ? await prisma.siriusMatch.findFirst({
+        where: { sport: id.sport, competitionType: CompetitionType.LEAGUE, kickoff: { gte: from, lt: to } },
+        orderBy: { kickoff: "desc" }
+      })
+    : null;
+  const sawItWon = lastLeagueGame ? trips.find((t) => t.match?.id === lastLeagueGame.id) : undefined;
 
   const everyone = await periodSeats(prisma, id);
   const myTrips = new Set(trips.map((t) => t.event.id));
@@ -326,7 +370,22 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     transport,
     medianDaysBookedAhead: median(daysAhead),
     firstTrip: first ? { opponent: opponentFromEventName(first.event.name), date: first.date } : null,
-    champions: championsTitle ? { title: championsTitle } : null,
-    perfectSeason: perfectSeasonFor(awayMatches, trips)
+    destinations: [...destinations.values()],
+    results,
+    champions: champions
+      ? {
+          title: champions.title,
+          message: champions.message,
+          sawItWon: sawItWon?.match
+            ? {
+                opponent: opponentFromEventName(sawItWon.event.name),
+                date: sawItWon.match.kickoff,
+                siriusGoals: sawItWon.match.siriusGoals,
+                opponentGoals: sawItWon.match.opponentGoals
+              }
+            : null
+        }
+      : null,
+    perfectSeason: perfectSeasonFor(awayMatches, trips, everyone)
   };
 };

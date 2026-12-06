@@ -274,7 +274,19 @@ describe("stats", () => {
     await createSiriusMatch({ kickoff: new Date("2026-07-01T15:00:00Z"), siriusHome: true, homeTeam: "Sirius", awayTeam: "AIK" });
     await createSiriusMatch({ kickoff: new Date("2026-07-08T15:00:00Z"), competition: "Svenska Cupen", competitionType: CompetitionType.CUP });
 
-    expect((await rewind("me@x.se")).perfectSeason).toEqual({ competition: "Allsvenskan", matches: 2 });
+    expect((await rewind("me@x.se")).perfectSeason).toEqual({ competition: "Allsvenskan", matches: 2, travellers: 1 });
+  });
+
+  it("counts everyone who went to every away league game", async () => {
+    const hammarby = await trip({ opponent: "Hammarby", kickoff: new Date("2026-05-10T13:00:00Z") });
+    const degerfors = await trip({ opponent: "Degerfors", kickoff: new Date("2026-06-14T13:00:00Z") });
+    for (const email of ["me@x.se", "Friend@x.se"]) {
+      await seat(hammarby, email);
+      await seat(degerfors, email);
+    }
+    await seat(hammarby, "once@x.se");
+
+    expect((await rewind("me@x.se")).perfectSeason).toEqual({ competition: "Allsvenskan", matches: 2, travellers: 2 });
   });
 
   it("has no perfect season when I missed an away league game", async () => {
@@ -282,6 +294,31 @@ describe("stats", () => {
     await createSiriusMatch({ kickoff: new Date("2026-08-01T15:00:00Z") });
 
     expect((await rewind("me@x.se")).perfectSeason).toBeNull();
+  });
+
+  it("maps where I went: each city once, in the order I first went there", async () => {
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2026-04-12T13:00:00Z") }), "me@x.se");
+    await seat(await trip({ opponent: "Degerfors", kickoff: new Date("2026-05-10T13:00:00Z") }), "me@x.se");
+    await seat(await trip({ opponent: "Djurgården", kickoff: new Date("2026-06-14T13:00:00Z") }), "me@x.se");
+    // Not on the map: an opponent with no known arena
+    await seat(await trip({ opponent: "Okänt FK", kickoff: new Date("2026-07-05T13:00:00Z") }), "me@x.se");
+
+    expect((await rewind("me@x.se")).destinations).toEqual([
+      { city: "Stockholm", lat: expect.any(Number), lng: expect.any(Number), trips: 2, opponents: ["Hammarby", "Djurgården"] },
+      { city: "Degerfors", lat: expect.any(Number), lng: expect.any(Number), trips: 1, opponents: ["Degerfors"] }
+    ]);
+  });
+
+  it("lists my matches' results with each opponent's abbreviation", async () => {
+    await seat(await trip({ opponent: "Malmö FF", kickoff: new Date("2026-06-14T13:00:00Z"), siriusGoals: 1, opponentGoals: 2 }), "me@x.se");
+    await seat(await trip({ opponent: "Degerfors", kickoff: new Date("2026-04-12T13:00:00Z"), siriusGoals: 4, opponentGoals: 0 }), "me@x.se");
+    // Not listed: a match with no result yet
+    await seat(await trip({ opponent: "Kalmar", kickoff: new Date("2026-07-05T13:00:00Z"), siriusGoals: null, opponentGoals: null }), "me@x.se");
+
+    expect((await rewind("me@x.se")).results).toEqual([
+      { opponent: "Degerfors", abbreviation: "DEG", siriusGoals: 4, opponentGoals: 0, result: "won" },
+      { opponent: "Malmö FF", abbreviation: "MFF", siriusGoals: 1, opponentGoals: 2, result: "lost" }
+    ]);
   });
 
   it("counts a trip with an unknown opponent without kilometres", async () => {
@@ -420,13 +457,36 @@ describe("stats", () => {
       transport: { bus: 0, train: 0 },
       medianDaysBookedAhead: null,
       firstTrip: null,
-      champions: { title: "Svenska mästare" },
+      destinations: [],
+      results: [],
+      champions: { title: "Svenska mästare", message: expect.any(String), sawItWon: null },
       perfectSeason: null
     });
   });
 
   it("names the title Sirius won that period", async () => {
-    expect((await rewind("nobody@x.se")).champions).toEqual({ title: "Svenska mästare" });
+    expect((await rewind("nobody@x.se")).champions).toMatchObject({ title: "Svenska mästare" });
+  });
+
+  it("knows I saw Sirius win the title at the season's last league game", async () => {
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2026-10-26T15:00:00Z") }), "me@x.se");
+    await seat(await trip({ opponent: "Degerfors", kickoff: new Date("2026-11-08T14:00:00Z"), siriusGoals: 3, opponentGoals: 1 }), "me@x.se");
+    // Not the last league game: a cup game after it
+    await createSiriusMatch({ kickoff: new Date("2026-11-20T15:00:00Z"), competition: "Svenska Cupen", competitionType: CompetitionType.CUP });
+
+    expect((await rewind("me@x.se")).champions).toEqual({
+      title: "Svenska mästare",
+      message: "Du såg Sirius ta sitt historiska första SM-guld, stort tack för att du valde att göra det genom att ta tåget med Västra Sidan!",
+      sawItWon: { opponent: "Degerfors", date: new Date("2026-11-08T14:00:00Z"), siriusGoals: 3, opponentGoals: 1 }
+    });
+  });
+
+  it("doesn't say I saw the title won when I missed the last league game", async () => {
+    await seat(await trip({ opponent: "Hammarby", kickoff: new Date("2026-10-26T15:00:00Z") }), "me@x.se");
+    // The last league game, at home
+    await createSiriusMatch({ kickoff: new Date("2026-11-08T14:00:00Z"), siriusHome: true, homeTeam: "Sirius", awayTeam: "AIK" });
+
+    expect((await rewind("me@x.se")).champions?.sawItWon).toBeNull();
   });
 
   it("has no title for a season Sirius didn't win", async () => {
