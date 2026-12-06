@@ -8,6 +8,7 @@ import { type AppSession } from "~/utils/appSession";
 import { authClient, useAppSession } from "~/utils/authClient";
 import { featureFlags } from "~/utils/featureFlags";
 import { Button } from "../ui/button";
+import { AccountBanner } from "~/components/common/AccountBanner";
 
 type NavLink = { href: string; label: string; external?: boolean; show?: boolean };
 
@@ -300,6 +301,7 @@ export const Navigation = () => {
           </ul>
         </div>
       </div>
+      <AccountBanner />
     </nav>
   );
 };

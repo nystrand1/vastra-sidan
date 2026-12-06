@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Image from 'next/image';
 import { Navigation } from './Navigation';
 import { twMerge } from 'tailwind-merge';
+import { AccountBannerSpacer } from '~/components/common/AccountBanner';
 
 interface LayoutProps extends PropsWithChildren {
   className?: string
@@ -25,6 +26,7 @@ const Layout = ({ children, className } : LayoutProps) => {
       </div>
       <main className={twMerge("flex min-h-screen flex-col items-center justify-center z-10 relative", className)}>
         <div className="container p-4 md:p-8 mt-16 md:mt-12">
+          <AccountBannerSpacer />
           {children}
         </div>
       </main>
