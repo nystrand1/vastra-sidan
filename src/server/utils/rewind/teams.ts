@@ -28,7 +28,8 @@ const ALIASES: Record<string, string> = {
 
 /**
  * One key per club, whatever the source or WordPress calls it:
- * "Djurgården" and "Djurgaarden" give "djurgarden", "Edsbyns IF Bandyförening" and "Edsbyn" give "edsbyn".
+ * "Djurgården" and "Djurgaarden" give "djurgarden", "Vaesteraas SK" gives "vasteras",
+ * "Edsbyns IF Bandyförening" and "Edsbyn" give "edsbyn".
  */
 export const teamKey = (name: string): string => {
   const words = name
@@ -36,6 +37,9 @@ export const teamKey = (name: string): string => {
     .replace(/[åä]/g, "a")
     .replace(/ö/g, "o")
     .replace(/é/g, "e")
+    // TheSportsDB writes ä as ae, ö as oe and å as aa ("Vaesteraas SK")
+    .replace(/ae/g, "a")
+    .replace(/oe/g, "o")
     .replace(/aa/g, "a")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()

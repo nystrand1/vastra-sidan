@@ -38,8 +38,11 @@ const svenskaCupen = (season: string): FootballCompetition => ({
  * European qualifiers are left out for now (TheSportsDB's free key can't list them reliably).
  */
 export const FOOTBALL_COMPETITIONS: FootballCompetition[] = [
+  allsvenskan("2024"),
   allsvenskan("2025"),
   allsvenskan("2026"),
+  svenskaCupen("2023-2024"),
+  svenskaCupen("2024-2025"),
   svenskaCupen("2025-2026"),
   svenskaCupen("2026-2027")
 ];
