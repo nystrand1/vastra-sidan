@@ -130,7 +130,7 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
                 {rewind.perfectSeason.matches} av {rewind.perfectSeason.matches}
               </Big>
               <Note>
-                Du var med på varje bortamatch i {rewind.perfectSeason.competition} {theme.thisPeriod}. Jävla king!
+                Du var med på varje bortamatch i {rewind.perfectSeason.competition} {theme.thisPeriod}. Legend!
               </Note>
             </>
           )
