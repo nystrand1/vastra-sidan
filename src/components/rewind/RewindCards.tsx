@@ -1,327 +1,458 @@
 import { type inferRouterOutputs } from "@trpc/server";
+import {
+  Bus,
+  CalendarClock,
+  CalendarDays,
+  ChartColumn,
+  Clock,
+  Clover,
+  Crown,
+  Flag,
+  MapPin,
+  Medal,
+  Repeat,
+  Route,
+  Star,
+  Ticket as TicketIcon,
+  TrainFront,
+  Trophy,
+  Users
+} from "lucide-react";
 import Link from "next/link";
 import { type ReactNode } from "react";
-import { Bar, BarChart, LabelList, ResponsiveContainer, XAxis } from "recharts";
 import { type AppRouter } from "~/server/api/root";
-import { REWIND_DISTANCE_FROM, REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
+import { REWIND_DISTANCE_FROM, REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
 import { formatNumber, hoursComparison, kmComparison, percent, plural } from "./copy";
-import { MONTH_NAMES, type RewindTheme } from "./theme";
+import styles from "./rewind.module.css";
+import { CountUp, MonthBars, Results, RewindMap } from "./RewindVisuals";
+import { BLUE, Big, BigWith, GOLD, Lead, Note, RED, type RewindCard } from "./Ticket";
+import { type RewindTheme } from "./theme";
 
 export type RewindData = inferRouterOutputs<AppRouter>["user"]["getRewind"];
+export { type RewindCard } from "./Ticket";
 
-export interface RewindCard {
-  key: string;
-  content: ReactNode;
-  /** Small print at the bottom of the card, e.g. what an estimate assumes */
-  footnote?: ReactNode;
-}
+// Wider than the ticket at full size: "Hammarby" already is
+const nameSize = (text: string) => (text.length > 12 ? 40 : text.length > 7 ? 52 : 64);
 
-/** The card's headline figure. `long` is for names (cities, opponents) that would overflow at full size. */
-const Big = ({
-  children,
-  theme,
-  long = false,
-  accent = theme.accent
-}: {
-  children: ReactNode;
-  theme: RewindTheme;
-  long?: boolean;
-  /** Text colour class, the theme's by default */
-  accent?: string;
-}) => (
-  <p
-    className={`font-black tracking-tight [overflow-wrap:anywhere] ${
-      long ? "text-4xl md:text-6xl" : "text-6xl md:text-8xl"
-    } ${accent}`}
-  >
-    {children}
-  </p>
-);
+const MONTHS = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
 
-// Wider than a phone card at full size: "Hammarby" already is
-const isLong = (text: string) => text.length > 6;
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** A title is gold, whatever the sport's colours (the share image uses the same #facc15) */
-export const CHAMPIONS_GOLD = "text-yellow-400";
-
-const Lead = ({ children }: { children: ReactNode }) => <p className="text-xl font-semibold md:text-2xl">{children}</p>;
-
-const Note = ({ children }: { children: ReactNode }) => <p className="text-base text-white/80 md:text-lg">{children}</p>;
-
-const MonthChart = ({ rewind, theme }: { rewind: RewindData; theme: RewindTheme }) => {
-  const data = theme.monthOrder.map((i) => ({ month: MONTH_NAMES[i]!, trips: rewind.perMonth[i]! }));
-  return (
-    <div className="h-48 w-full max-w-md">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 20, right: 0, bottom: 0, left: 0 }}>
-          <XAxis dataKey="month" stroke="#ffffffaa" tickLine={false} axisLine={false} fontSize={12} interval={0} />
-          <Bar dataKey="trips" fill={theme.accentHex} radius={[4, 4, 0, 0]} isAnimationActive={false}>
-            <LabelList
-              dataKey="trips"
-              position="top"
-              fill="#ffffff"
-              fontSize={12}
-              formatter={(value: unknown) => (typeof value === "number" && value > 0 ? String(value) : "")}
-            />
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-};
+/** The "LEGEND!" stamp sits under the perfect season's text, where the card leaves room */
+const BELOW_TEXT = { top: 332, left: 96 };
 
 /**
- * One card per stat, in story order. A stat with nothing to show is skipped; a user with no trips
- * gets a single card pointing to the away trips page. `summary` is the last card's content.
+ * One ticket per stat, in story order. A stat with nothing to show is skipped; a user with no trips
+ * gets a single ticket pointing to the away trips page. `share` goes under the last ticket.
  */
-export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: ReactNode): RewindCard[] => {
+export const rewindCards = (
+  rewind: RewindData,
+  theme: RewindTheme,
+  { traveller, share }: { traveller?: string; share: ReactNode }
+): RewindCard[] => {
   if (rewind.trips === 0) {
     return [
       {
         key: "empty",
+        kicker: `Året som gått · ${theme.sportName}`,
+        icon: CalendarDays,
         content: (
           <>
             <Lead>{rewind.label}</Lead>
-            <Big theme={theme}>0 resor</Big>
+            <Big size={96}>0 resor</Big>
             <Note>Du följde inte med Västra Sidan på någon bortaresa den här gången. Nästa gång kanske?</Note>
-            <Link href="/bortaresor" className="rounded-md bg-white px-4 py-2 font-semibold text-black">
-              Se kommande bortaresor
-            </Link>
           </>
+        ),
+        action: (
+          <Link href="/bortaresor" className="block rounded-xl bg-yellow-400 px-5 py-3.5 text-center font-extrabold text-zinc-900">
+            Se kommande bortaresor
+          </Link>
         )
       }
     ];
   }
 
+  const period = rewind.period.replace("-", "/");
+  const games = rewind.record.won + rewind.record.drawn + rewind.record.lost;
+  const best = rewind.trips >= 2 ? theme.monthOrder.reduce((a, b) => (rewind.perMonth[b]! > rewind.perMonth[a]! ? b : a)) : null;
+  const champions = rewind.champions?.sawItWon ? { ...rewind.champions, sawItWon: rewind.champions.sawItWon } : null;
+
   const cards: (RewindCard | null)[] = [
     {
       key: "intro",
+      kicker: `Året som gått · ${theme.sportName}`,
+      icon: CalendarDays,
       content: (
         <>
-          <Note>Året som gått · {theme.sportName}</Note>
           <Lead>{theme.yours}</Lead>
           {/* "2025-26" reads 2025/26 */}
-          <Big theme={theme}>{rewind.period.replace("-", "/")}</Big>
+          <Big size={period.length > 4 ? 64 : 120}>{period}</Big>
           <Lead>med Västra Sidan</Lead>
-          <Note>Svep för att se ditt år →</Note>
         </>
-      )
+      ),
+      stub: [{ label: "Säsong", value: period }, ...(traveller ? [{ label: "Resenär", value: traveller }] : [])]
     },
     {
       key: "trips",
+      kicker: "Bortaresor",
+      icon: Bus,
       content: (
         <>
           <Lead>Du följde med på</Lead>
-          {/* "bortaresor" alone is wider than a phone card at full size */}
-          <Big theme={theme} long>
-            {plural(rewind.trips, "bortaresa", "bortaresor")}
-          </Big>
+          <BigWith value={<CountUp value={rewind.trips} />} unit={rewind.trips === 1 ? "bortaresa" : "bortaresor"} />
+          {rewind.destinations.length > 0 && <RewindMap destinations={rewind.destinations} />}
         </>
-      )
+      ),
+      stub: [
+        { label: "Städer", value: formatNumber(rewind.destinations.length) },
+        ...(rewind.longestTrip ? [{ label: "Längsta resa", value: rewind.longestTrip.opponent }] : []),
+        ...(rewind.transport.train > 0
+          ? [
+              { label: "Buss", value: formatNumber(rewind.transport.bus) },
+              { label: "Tåg", value: formatNumber(rewind.transport.train) }
+            ]
+          : [])
+      ]
     },
     rewind.perfectSeason
       ? {
           key: "perfect-season",
+          kicker: "Perfekt säsong",
+          icon: Crown,
           content: (
             <>
               <Lead>Perfekt säsong!</Lead>
-              <Big theme={theme} accent={CHAMPIONS_GOLD}>
-                {rewind.perfectSeason.matches} av {rewind.perfectSeason.matches}
+              <Big size={104} color="#18181b">
+                {rewind.perfectSeason.matches}/{rewind.perfectSeason.matches}
               </Big>
               <Note>
-                Du var med på varje bortamatch i {rewind.perfectSeason.competition} {theme.thisPeriod}. Legend!
+                Du var med på varje bortamatch i {rewind.perfectSeason.competition} {theme.thisPeriod}.
               </Note>
             </>
-          )
+          ),
+          stub: [
+            { label: "Klarade det", value: plural(rewind.perfectSeason.travellers, "person", "personer") },
+            { label: "Bortamatcher", value: `${rewind.perfectSeason.matches} av ${rewind.perfectSeason.matches}` }
+          ],
+          stamp: { text: "Legend!", color: RED, style: BELOW_TEXT }
         }
       : null,
     rewind.km
       ? {
           key: "km",
+          kicker: "Kilometer",
+          icon: Route,
           content: (
             <>
               <Lead>Tillsammans blev det</Lead>
-              <Big theme={theme}>{formatNumber(rewind.km)} km</Big>
+              <Big size={rewind.km >= 10000 ? 96 : 120}>
+                <CountUp value={rewind.km} />
+              </Big>
+              <Big size={46} color="#18181b">
+                km
+              </Big>
               {kmComparison(rewind.km) && <Note>Det är {kmComparison(rewind.km)}.</Note>}
             </>
           ),
-          footnote: (
-            <>Uppskattat vägavstånd tur och retur från {REWIND_DISTANCE_FROM} till arenan.</>
-          )
+          footnote: <>Uppskattat vägavstånd tur och retur från {REWIND_DISTANCE_FROM} till arenan.</>,
+          stub: [
+            { label: "Från", value: "UKK" },
+            ...(rewind.longestTrip ? [{ label: "Längst", value: rewind.longestTrip.city }] : []),
+            { label: "Snitt", value: `${REWIND_KM_PER_HOUR} km/h` }
+          ]
         }
       : null,
     rewind.hours
       ? {
           key: "hours",
+          kicker: "Timmar på vägen",
+          icon: Clock,
           content: (
             <>
               <Lead>På vägen satt du i ungefär</Lead>
-              <Big theme={theme}>{plural(rewind.hours, "timme", "timmar")}</Big>
+              <BigWith value={<CountUp value={rewind.hours} />} unit={rewind.hours === 1 ? "timme" : "timmar"} />
               {hoursComparison(rewind.hours) && <Note>{hoursComparison(rewind.hours)}</Note>}
             </>
           ),
-          footnote: `Baserat på en snitthastighet på ${REWIND_KM_PER_HOUR} km/h, utan pauser.`
+          footnote: `Baserat på en snitthastighet på ${REWIND_KM_PER_HOUR} km/h, utan pauser.`,
+          stub: [
+            { label: "Per resa", value: `${formatNumber(Math.round(rewind.hours / rewind.trips))} h` },
+            { label: "Snitt", value: `${REWIND_KM_PER_HOUR} km/h` }
+          ]
         }
       : null,
-    rewind.record.won + rewind.record.drawn + rewind.record.lost > 0
+    games > 0
       ? {
           key: "points",
+          kicker: "Poäng",
+          icon: Trophy,
           content: (
             <>
               <Lead>Du såg blåsvart ta</Lead>
-              <Big theme={theme}>{plural(rewind.points, "poäng", "poäng")}</Big>
-              <Note>
-                {rewind.record.won} vinster, {rewind.record.drawn} oavgjorda, {rewind.record.lost} förluster.
-                Målskillnad {rewind.goals.scored}–{rewind.goals.conceded}.
-              </Note>
+              <BigWith value={<CountUp value={rewind.points} />} unit="poäng" />
+              <Results results={rewind.results} />
             </>
-          )
+          ),
+          stub: [
+            { label: "Vinst", value: rewind.record.won },
+            { label: "Oavgj.", value: rewind.record.drawn },
+            { label: "Förlust", value: rewind.record.lost },
+            { label: "Mål", value: `${rewind.goals.scored}–${rewind.goals.conceded}` }
+          ]
         }
       : null,
     rewind.biggestWin
       ? {
           key: "biggest-win",
+          kicker: "Årets bästa resa",
+          icon: Star,
           content: (
             <>
               <Lead>Årets bästa resa</Lead>
-              <Big theme={theme}>
+              <Big size={120}>
                 {rewind.biggestWin.siriusGoals}–{rewind.biggestWin.opponentGoals}
               </Big>
               <Note>
                 Mot {rewind.biggestWin.opponent}, {formatSwedishTime(rewind.biggestWin.date, "d MMMM")}.
               </Note>
             </>
-          )
+          ),
+          stub: [
+            { label: "Motståndare", value: rewind.biggestWin.opponent },
+            { label: "Datum", value: formatSwedishTime(rewind.biggestWin.date, "d MMMM") }
+          ]
         }
       : null,
     rewind.longestTrip
       ? {
           key: "longest",
+          kicker: "Längsta resan",
+          icon: MapPin,
           content: (
             <>
               <Lead>Längsta resan gick till</Lead>
-              <Big theme={theme} long={isLong(rewind.longestTrip.opponent)}>
-                {rewind.longestTrip.opponent}
-              </Big>
+              <Big size={nameSize(rewind.longestTrip.opponent)}>{rewind.longestTrip.opponent}</Big>
               <Note>{formatNumber(rewind.longestTrip.km)} km tur och retur.</Note>
             </>
-          )
+          ),
+          stub: [
+            { label: "Stad", value: rewind.longestTrip.city },
+            { label: "Tur och retur", value: `${formatNumber(rewind.longestTrip.km)} km` }
+          ]
         }
       : null,
     rewind.topOpponent
       ? {
           key: "top-opponent",
+          kicker: "Vanligaste resmål",
+          icon: Repeat,
           content: (
             <>
               <Lead>Ditt vanligaste resmål</Lead>
-              <Big theme={theme} long={isLong(rewind.topOpponent.opponent)}>
-                {rewind.topOpponent.opponent}
-              </Big>
+              <Big size={nameSize(rewind.topOpponent.opponent)}>{rewind.topOpponent.opponent}</Big>
               <Note>
                 {rewind.topOpponent.thisPeriod === rewind.topOpponent.trips
                   ? `${plural(rewind.topOpponent.trips, "gång", "gånger")} ${theme.thisPeriod}.`
                   : `${plural(rewind.topOpponent.trips, "gång", "gånger")} sedan ${formatSwedishTime(rewind.topOpponent.since, "yyyy")}, varav ${formatNumber(rewind.topOpponent.thisPeriod)} ${theme.thisPeriod}.`}
               </Note>
             </>
-          )
+          ),
+          stub: [
+            { label: "Gånger", value: rewind.topOpponent.trips },
+            { label: capitalise(theme.thisPeriod), value: rewind.topOpponent.thisPeriod },
+            { label: "Sedan", value: formatSwedishTime(rewind.topOpponent.since, "yyyy") }
+          ]
         }
       : null,
-    rewind.trips >= 2
+    best !== null
       ? {
           key: "months",
+          kicker: "Månad för månad",
+          icon: ChartColumn,
           content: (
             <>
               <Lead>Dina resor månad för månad</Lead>
-              <MonthChart rewind={rewind} theme={theme} />
+              <MonthBars perMonth={rewind.perMonth} monthOrder={theme.monthOrder} />
             </>
-          )
+          ),
+          stub: [
+            { label: "Bästa månad", value: capitalise(MONTHS[best]!) },
+            ...(rewind.firstTrip ? [{ label: "Första resa", value: formatSwedishTime(rewind.firstTrip.date, "d MMMM") }] : [])
+          ]
         }
       : null,
     rewind.luckyCharm
       ? {
           key: "lucky-charm",
+          kicker: "Lyckoamulett",
+          icon: Clover,
           content: (
             <>
               <Lead>{rewind.luckyCharm.withYou > rewind.luckyCharm.overall ? "Du är en lyckoamulett!" : "Med dig på läktaren"}</Lead>
-              <Big theme={theme}>{percent(rewind.luckyCharm.withYou)}</Big>
+              <Big size={96}>{percent(rewind.luckyCharm.withYou)}</Big>
               <Note>av bortamatcherna du var på vann Sirius.</Note>
             </>
-          )
+          ),
+          stub: [
+            { label: "Med dig", value: percent(rewind.luckyCharm.withYou) },
+            { label: "Alla bortamatcher", value: percent(rewind.luckyCharm.overall) }
+          ]
         }
       : null,
     {
       key: "season",
+      kicker: "Resenärer",
+      icon: Users,
       content: (
         <>
-          <Big theme={theme} long>
-            {plural(rewind.season.travellers, "person", "personer")}
-          </Big>
+          <BigWith
+            value={<CountUp value={rewind.season.travellers} after={200} />}
+            unit={rewind.season.travellers === 1 ? "person" : "personer"}
+            size={56}
+          />
           <Lead>åkte med Västra Sidan {theme.thisPeriod}.</Lead>
           {rewind.travelledWith > 0 && (
             <Note>
-              Du har åkt tillsammans med{" "}
-              <span className={`font-bold ${theme.accent}`}>{formatNumber(rewind.travelledWith)}</span> av dem.
+              Du har åkt tillsammans med <span className="font-bold text-blue-700">{formatNumber(rewind.travelledWith)}</span> av dem.
             </Note>
           )}
         </>
-      )
+      ),
+      stub: [
+        { label: "Bortaresor", value: formatNumber(rewind.season.trips) },
+        { label: "Med dig", value: formatNumber(rewind.travelledWith) }
+      ]
     },
     rewind.topPercent
       ? {
           key: "top-percent",
+          kicker: "Topplista",
+          icon: Medal,
           content: (
             <>
               <Lead>Du är en av de</Lead>
-              <Big theme={theme}>topp {rewind.topPercent} %</Big>
+              <Big size={60}>
+                <span className="whitespace-nowrap">topp {rewind.topPercent} %</span>
+              </Big>
               <Note>mest resande med Västra Sidan.</Note>
             </>
-          )
+          ),
+          stub: [
+            { label: "Dina resor", value: formatNumber(rewind.trips) },
+            { label: "Resenärer", value: formatNumber(rewind.season.travellers) }
+          ]
         }
       : null,
     rewind.transport.train > 0
       ? {
           key: "transport",
+          kicker: "Buss eller tåg?",
+          icon: TrainFront,
           content: (
             <>
               <Lead>Buss eller tåg?</Lead>
-              <Big theme={theme}>
+              <Big size={96}>
                 {rewind.transport.bus} + {rewind.transport.train}
               </Big>
               <Note>
                 {plural(rewind.transport.bus, "resa", "resor")} med buss och {plural(rewind.transport.train, "resa", "resor")} med tåg.
               </Note>
             </>
-          )
+          ),
+          stub: [
+            { label: "Buss", value: rewind.transport.bus },
+            { label: "Tåg", value: rewind.transport.train }
+          ]
         }
       : null,
     rewind.medianDaysBookedAhead !== null
       ? {
           key: "booking",
+          kicker: "Framförhållning",
+          icon: CalendarClock,
           content: (
             <>
               <Lead>Du bokar oftast</Lead>
-              <Big theme={theme}>{plural(rewind.medianDaysBookedAhead, "dag", "dagar")}</Big>
+              <BigWith
+                value={rewind.medianDaysBookedAhead}
+                unit={rewind.medianDaysBookedAhead === 1 ? "dag" : "dagar"}
+                size={72}
+              />
               <Note>{rewind.medianDaysBookedAhead >= 7 ? "innan avgång. Ute i god tid!" : "innan avgång. Sista minuten-resenär!"}</Note>
             </>
-          )
+          ),
+          stub: [{ label: "Bokade resor", value: formatNumber(rewind.trips) }]
         }
       : null,
-    rewind.firstTrip
+    // With two trips or more the month card's stub says when the first was
+    best === null && rewind.firstTrip
       ? {
           key: "first-trip",
+          kicker: "Första resan",
+          icon: Flag,
           content: (
             <>
               <Lead>Din första resa med oss {theme.thisPeriod}</Lead>
-              <Big theme={theme} long={isLong(rewind.firstTrip.opponent)}>
-                {rewind.firstTrip.opponent}
-              </Big>
+              <Big size={nameSize(rewind.firstTrip.opponent)}>{rewind.firstTrip.opponent}</Big>
               <Note>{formatSwedishTime(rewind.firstTrip.date, "d MMMM")}.</Note>
             </>
-          )
+          ),
+          stub: [{ label: "Datum", value: formatSwedishTime(rewind.firstTrip.date, "d MMMM") }]
         }
       : null,
-    { key: "summary", content: summary }
+    champions
+      ? {
+          key: "champions",
+          kicker: champions.title,
+          icon: Trophy,
+          content: (
+            <>
+              <Lead>Du var där!</Lead>
+              <Big size={nameSize(champions.title)} color={GOLD}>
+                {champions.title}
+              </Big>
+              <Note>{champions.message}</Note>
+            </>
+          ),
+          stub: [
+            { label: "Match", value: champions.sawItWon.opponent },
+            ...(champions.sawItWon.siriusGoals !== null && champions.sawItWon.opponentGoals !== null
+              ? [{ label: "Resultat", value: `${champions.sawItWon.siriusGoals}–${champions.sawItWon.opponentGoals}` }]
+              : []),
+            { label: "Datum", value: formatSwedishTime(champions.sawItWon.date, "d MMM") }
+          ]
+        }
+      : null,
+    {
+      key: "summary",
+      kicker: `${rewind.label} i korthet`,
+      icon: TicketIcon,
+      content: (
+        <>
+          <Lead>{rewind.label} i korthet</Lead>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-[18px]">
+            <SummaryFigure value={formatNumber(rewind.trips)} label={rewind.trips === 1 ? "bortaresa" : "bortaresor"} />
+            {rewind.km !== null && <SummaryFigure value={formatNumber(rewind.km)} label="km" />}
+            {rewind.hours !== null && <SummaryFigure value={formatNumber(rewind.hours)} label="timmar på vägen" />}
+            <SummaryFigure value={formatNumber(rewind.points)} label="poäng till blåsvart" />
+          </div>
+          <Note>Tack för att du reste med Västra Sidan!</Note>
+        </>
+      ),
+      action: share,
+      // On the stub, which has no facts on this card
+      stamp: rewind.perfectSeason ? { text: "Perfekt säsong", color: GOLD, style: { top: 404, right: 18 } } : undefined
+    }
   ];
   return cards.filter((card): card is RewindCard => card !== null);
 };
+
+const SummaryFigure = ({ value, label }: { value: string; label: string }) => (
+  <div>
+    <p className={`${styles.display} m-0 text-[44px]`} style={{ color: BLUE }}>
+      {value}
+    </p>
+    <p className="m-0 mt-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-zinc-500">{label}</p>
+  </div>
+);

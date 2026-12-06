@@ -624,7 +624,8 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
 - Bandy: add the new Profixio league and team IDs to `BANDY_COMPETITIONS`, from the URL of
   Sirius's team page on Profixio: `https://www.profixio.com/app/leagueid<league>/teams/<team>`.
 - Add a `REWINDS` entry with its `opensAt`: football in early December, bandy after the final in
-  March. If Sirius won a title that period, add `champions` (e.g.
-  `{ title: "Svenska mästare" }`). The rewind data carries it, but no screen shows it yet.
+  March. If Sirius won a title that period, add `champions` (`{ title, message }`): whoever went to
+  the period's last league game, where the title was decided, gets a card with `message`.
 - Teams promoted to the top flight may need an alias in `src/server/utils/rewind/teams.ts` (when
-  TheSportsDB or Profixio spells the name differently from the trip) and a distance.
+  TheSportsDB or Profixio spells the name differently from the trip), an abbreviation there, and a
+  distance and coordinates in `distances.ts`.

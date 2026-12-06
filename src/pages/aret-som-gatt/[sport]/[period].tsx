@@ -1,10 +1,9 @@
 import Error from "next/error";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { CHAMPIONS_GOLD, rewindCards } from "~/components/rewind/RewindCards";
+import { rewindCards } from "~/components/rewind/RewindCards";
 import { RewindDeck } from "~/components/rewind/RewindDeck";
 import { ShareButton } from "~/components/rewind/ShareButton";
-import { formatNumber, plural } from "~/components/rewind/copy";
 import { REWIND_THEMES, sportFromSlug } from "~/components/rewind/theme";
 import { Role } from "~/generated/prisma/browser";
 import { api } from "~/utils/api";
@@ -37,29 +36,17 @@ export default function RewindPage() {
   if (!rewind) return <p className="text-center">Laddar...</p>;
 
   const theme = REWIND_THEMES[sport];
-  const summary = (
-    <>
-      <p className="text-xl font-semibold">{rewind.label} i korthet</p>
-      {rewind.perfectSeason && (
-        <p className={`text-lg font-black uppercase tracking-wide ${CHAMPIONS_GOLD}`}>Perfekt säsong</p>
-      )}
-      <ul className="space-y-2 text-2xl font-bold">
-        <li>{plural(rewind.trips, "bortaresa", "bortaresor")}</li>
-        {rewind.km !== null && <li>{formatNumber(rewind.km)} km</li>}
-        {rewind.hours !== null && <li>{plural(rewind.hours, "timme", "timmar")} på vägen</li>}
-        <li>{plural(rewind.points, "poäng", "poäng")} till blåsvart</li>
-      </ul>
-      <p className="text-white/80">Tack för att du reste med Västra Sidan!</p>
-      {rewind.trips > 0 && <ShareButton sport={rewind.sport} period={rewind.period} />}
-    </>
-  );
+  const cards = rewindCards(rewind, theme, {
+    traveller: user.firstName || undefined,
+    share: <ShareButton sport={rewind.sport} period={rewind.period} />
+  });
 
   return (
     <div className="flex flex-col gap-4">
       <Link href="/aret-som-gatt" className="text-sm text-white/80 hover:text-white">
         ← Året som gått
       </Link>
-      <RewindDeck cards={rewindCards(rewind, theme, summary)} theme={theme} />
+      <RewindDeck cards={cards} />
     </div>
   );
 }

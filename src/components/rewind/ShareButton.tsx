@@ -1,3 +1,4 @@
+import { Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { type Sport } from "~/generated/prisma/browser";
@@ -45,8 +46,9 @@ export const ShareButton = ({ sport, period }: { sport: Sport; period: string })
       type="button"
       onClick={() => void share()}
       disabled={busy}
-      className="rounded-md bg-white px-5 py-3 font-semibold text-black disabled:opacity-60"
+      className="flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-5 py-3.5 font-extrabold text-zinc-900 disabled:opacity-60"
     >
+      <Share2 className="h-[18px] w-[18px]" aria-hidden />
       {busy ? "Skapar bild..." : "Dela ditt år"}
     </button>
   );
