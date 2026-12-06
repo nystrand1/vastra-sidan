@@ -250,6 +250,34 @@ export const rewindCards = (rewind: RewindData, theme: RewindTheme, summary: Rea
           )
         }
       : null,
+    rewind.travelledWith > 0
+      ? {
+          key: "travelled-with",
+          content: (
+            <>
+              <Lead>Du reste tillsammans med</Lead>
+              <Big theme={theme} long>
+                {plural(rewind.travelledWith, "person", "personer")}
+              </Big>
+              <Note>på dina bortaresor {theme.thisPeriod}.</Note>
+            </>
+          )
+        }
+      : null,
+    {
+      key: "season",
+      content: (
+        <>
+          <Lead>Totalt reste</Lead>
+          <Big theme={theme} long>
+            {plural(rewind.season.travellers, "person", "personer")}
+          </Big>
+          <Note>
+            med Västra Sidan {theme.thisPeriod}, på {plural(rewind.season.trips, "bortaresa", "bortaresor")}.
+          </Note>
+        </>
+      )
+    },
     rewind.topPercent
       ? {
           key: "top-percent",

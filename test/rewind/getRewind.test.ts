@@ -308,6 +308,36 @@ describe("stats", () => {
     expect((await rewind("c@x.se")).topPercent).toBeNull();
   });
 
+  it("counts the people I travelled with, each once", async () => {
+    const [one, two, other] = await Promise.all([trip(), trip(), trip()]);
+    await seat(one, "me@x.se");
+    await seat(two, "me@x.se");
+    await seat(one, "a@x.se");
+    await seat(two, "a@x.se");
+    await seat(one, "b@x.se");
+    await seat(two, "B@x.se");
+    // Not counted: someone on a trip I wasn't on, a cancelled seat, and a seat booked under my email
+    await seat(other, "c@x.se");
+    await seat(one, "d@x.se", { cancelled: true });
+    await seat(two, "me@x.se");
+
+    expect((await rewind("me@x.se")).travelledWith).toBe(2);
+  });
+
+  it("counts everyone who travelled with Västra Sidan that period", async () => {
+    const [one, two] = await Promise.all([trip(), trip()]);
+    await seat(one, "me@x.se");
+    await seat(one, "a@x.se");
+    await seat(two, "a@x.se");
+    await seat(two, "b@x.se");
+    // Another year, another sport, and a trip nobody held a seat on
+    await seat(await trip({ kickoff: new Date("2025-05-10T13:00:00Z") }), "z@x.se");
+    await seat(await trip({ sport: "BANDY", kickoff: new Date("2026-02-10T13:00:00Z") }), "y@x.se");
+    await trip();
+
+    expect((await rewind("me@x.se")).season).toEqual({ travellers: 3, trips: 2 });
+  });
+
   it("counts bus and train trips, how early I book, and my first trip this year", async () => {
     const first = await trip({ kickoff: new Date("2024-06-01T13:00:00Z") });
     await seat(first, "me@x.se");
@@ -342,6 +372,8 @@ describe("stats", () => {
       perMonth: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       luckyCharm: null,
       topPercent: null,
+      travelledWith: 0,
+      season: { travellers: 0, trips: 0 },
       transport: { bus: 0, train: 0 },
       medianDaysBookedAhead: null,
       firstTrip: null,

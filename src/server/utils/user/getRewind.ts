@@ -47,6 +47,10 @@ export interface Rewind {
   luckyCharm: { withYou: number; overall: number } | null;
   /** "One of the top N % of travellers", only for the top half */
   topPercent: number | null;
+  /** How many other people (by email) were on the user's trips that period */
+  travelledWith: number;
+  /** Everyone who travelled with Västra Sidan that period, by email, and on how many trips */
+  season: { travellers: number; trips: number };
   transport: { bus: number; train: number };
   medianDaysBookedAhead: number | null;
   /** The user's first trip this period */
@@ -192,18 +196,22 @@ const perfectSeasonFor = (awayMatches: SiriusMatch[], trips: CountedTrip[]): Rew
   return { competition: league[0]!.competition, matches: league.length };
 };
 
-/** How the user's trips rank among everyone's that period: the share of travellers at or above them. */
-const topPercentFor = async (prisma: PrismaClient, id: RewindId, trips: CountedTrip[]) => {
-  if (trips.length === 0) return null;
+/** Everyone's held seats on this sport's trips that period */
+const periodSeats = async (prisma: PrismaClient, id: RewindId) => {
   const { from, to } = periodRange(id);
   // Every held seat on this sport's trips around the period; the exact period is checked per trip
   const seats = await heldSeats(prisma, {
     event: { sport: id.sport, date: { gte: new Date(from.getTime() - 2 * DAY_MS), lt: to } }
   });
   const periodTrips = new Set((await countedTrips(prisma, seats, id)).map((t) => t.event.id));
+  return seats.filter((seat) => periodTrips.has(seat.eventId));
+};
+
+/** How the user's trips rank among everyone's that period: the share of travellers at or above them. */
+const topPercentFor = (seats: HeldSeat[], trips: CountedTrip[]) => {
+  if (trips.length === 0) return null;
   const tripsByEmail = new Map<string, Set<string>>();
   for (const seat of seats) {
-    if (!periodTrips.has(seat.eventId)) continue;
     const key = normaliseEmail(seat.email);
     tripsByEmail.set(key, (tripsByEmail.get(key) ?? new Set()).add(seat.eventId));
   }
@@ -281,6 +289,12 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
 
   const championsTitle = findRewind(id)?.champions?.title;
 
+  const everyone = await periodSeats(prisma, id);
+  const myTrips = new Set(trips.map((t) => t.event.id));
+  const travelledWith = new Set(
+    everyone.filter((s) => myTrips.has(s.eventId)).map((s) => normaliseEmail(s.email)).filter((e) => e !== userEmail)
+  ).size;
+
   const [first] = trips;
 
   return {
@@ -299,7 +313,12 @@ export const getRewind = async (prisma: PrismaClient, email: string, id: RewindI
     topOpponent: await topOpponentFor(prisma, mySeats, id, trips),
     perMonth,
     luckyCharm: withYou !== null && overall !== null ? { withYou, overall } : null,
-    topPercent: await topPercentFor(prisma, id, trips),
+    topPercent: topPercentFor(everyone, trips),
+    travelledWith,
+    season: {
+      travellers: new Set(everyone.map((s) => normaliseEmail(s.email))).size,
+      trips: new Set(everyone.map((s) => s.eventId)).size
+    },
     transport,
     medianDaysBookedAhead: median(daysAhead),
     firstTrip: first ? { opponent: opponentFromEventName(first.event.name), date: first.date } : null,
