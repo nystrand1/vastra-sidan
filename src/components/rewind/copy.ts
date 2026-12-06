@@ -1,16 +1,19 @@
 /** Swedish number formatting: 4 200 */
 export const formatNumber = (n: number) => n.toLocaleString("sv-SE");
 
-const COMPARISONS = [
-  { km: 3600, text: "ungefär som Uppsala–Lissabon" },
-  { km: 2500, text: "ungefär som Uppsala–Rom" },
-  { km: 2000, text: "ungefär som Uppsala–Paris" },
-  { km: 1200, text: "ungefär som Uppsala–Kiruna" },
-  { km: 450, text: "längre än Uppsala–Göteborg" }
-];
+/**
+ * One-way road km from Borlänge to Uppsala (Rv 70 and Rv 72 via Avesta and Sala), the road Dalkurd took
+ * when the club moved to Uppsala. Estimate: 141 km as the crow flies, about 180 km by road.
+ */
+export const DALKURD_MOVE_KM = 180;
 
-/** Something to compare a distance with, or null for short distances. */
-export const kmComparison = (km: number) => COMPARISONS.find((c) => km >= c.km)?.text ?? null;
+/** How many times the distance would cover Dalkurd's move from Borlänge, or null if not once. */
+export const kmComparison = (km: number) => {
+  const moves = Math.floor(km / DALKURD_MOVE_KM);
+  return moves < 1
+    ? null
+    : `Det är som att Rickard Malmström skulle göra om Dalkurdflytten ${plural(moves, "gång", "gånger")}.`;
+};
 
 export const hoursComparison = (hours: number) =>
   hours >= 24 ? `Det är mer än ${Math.floor(hours / 24)} dygn i buss.` : null;

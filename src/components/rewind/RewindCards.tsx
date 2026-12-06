@@ -152,7 +152,7 @@ export const rewindCards = (
               <Big size={46} color="#18181b">
                 km
               </Big>
-              {kmComparison(rewind.km) && <Note>Det är {kmComparison(rewind.km)}.</Note>}
+              {kmComparison(rewind.km) && <Note>{kmComparison(rewind.km)}</Note>}
             </>
           ),
           footnote: <>Uppskattat vägavstånd tur och retur från {REWIND_DISTANCE_FROM} till arenan.</>,
