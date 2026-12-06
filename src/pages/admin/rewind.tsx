@@ -2,7 +2,7 @@ import { type inferRouterOutputs } from "@trpc/server";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
-import { Role, Sport } from "~/generated/prisma/browser";
+import { Role, SiriusTeam, Sport } from "~/generated/prisma/browser";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
@@ -42,7 +42,8 @@ const MatchPicker = ({ eventId, onPicked }: { eventId: string; onPicked: (matchI
       </option>
       {candidates.map((m) => (
         <option key={m.id} value={m.id}>
-          {formatSwedishTime(m.kickoff, "yyyy-MM-dd HH:mm")} {m.homeTeam} - {m.awayTeam} ({sportName[m.sport]})
+          {formatSwedishTime(m.kickoff, "yyyy-MM-dd HH:mm")} {m.homeTeam} - {m.awayTeam} ({sportName[m.sport]}
+          {m.team === SiriusTeam.DAM ? ", dam" : ""})
         </option>
       ))}
     </select>

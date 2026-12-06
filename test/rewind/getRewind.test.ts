@@ -2,6 +2,7 @@ import { addDays, subHours } from "date-fns";
 import { describe, expect, it } from "vitest";
 import {
   CompetitionType,
+  SiriusTeam,
   type Sport,
   StripePaymentStatus,
   StripeRefundStatus
@@ -27,6 +28,8 @@ const trip = async ({
   siriusGoals = 2,
   opponentGoals = 1,
   competitionType = CompetitionType.LEAGUE,
+  competition = competitionType === CompetitionType.CUP ? "Svenska Cupen" : "Allsvenskan",
+  team = SiriusTeam.HERR,
   description = "Avgång från UKK",
   linked = true
 }: {
@@ -36,6 +39,8 @@ const trip = async ({
   siriusGoals?: number | null;
   opponentGoals?: number | null;
   competitionType?: CompetitionType;
+  competition?: string;
+  team?: SiriusTeam;
   description?: string;
   linked?: boolean;
 } = {}) => {
@@ -43,6 +48,8 @@ const trip = async ({
   const match = await createSiriusMatch({
     sport,
     competitionType,
+    competition,
+    team,
     kickoff,
     homeTeam: opponent,
     awayTeam: "Sirius",
@@ -241,8 +248,8 @@ describe("stats", () => {
 
     expect(r.km).toBe(948);
     expect(r.hours).toBe(13);
-    expect(r.longestTrip).toEqual({ opponent: "Degerfors", city: "Degerfors", km: 474 });
-    expect(r.topOpponent).toEqual({ opponent: "Degerfors", trips: 2, thisPeriod: 2, since: new Date("2026-05-10T13:00:00Z") });
+    expect(r.longestTrip).toEqual({ opponent: "Degerfors", city: "Degerfors", arena: "Stora Valla", km: 474 });
+    expect(r.topOpponent).toMatchObject({ opponent: "Degerfors", trips: 2, thisPeriod: 2, since: new Date("2026-05-10T13:00:00Z") });
   });
 
   it("finds my most frequent destination over earlier seasons too", async () => {
@@ -263,7 +270,12 @@ describe("stats", () => {
       opponent: "Hammarby",
       trips: 3,
       thisPeriod: 1,
-      since: subHours(new Date("2024-07-07T13:00:00Z"), 5)
+      since: subHours(new Date("2024-07-07T13:00:00Z"), 5),
+      // The old trip has no match, so no result
+      visits: [
+        { date: new Date("2025-08-17T13:00:00Z"), siriusGoals: 2, opponentGoals: 1 },
+        { date: new Date("2026-05-10T13:00:00Z"), siriusGoals: 2, opponentGoals: 1 }
+      ]
     });
   });
 
@@ -309,16 +321,70 @@ describe("stats", () => {
     ]);
   });
 
-  it("lists my matches' results with each opponent's abbreviation", async () => {
+  it("lists my matches' results with each opponent's abbreviation, one list per competition", async () => {
     await seat(await trip({ opponent: "Malmö FF", kickoff: new Date("2026-06-14T13:00:00Z"), siriusGoals: 1, opponentGoals: 2 }), "me@x.se");
+    await seat(
+      await trip({ opponent: "Kalmar", kickoff: new Date("2026-03-01T13:00:00Z"), siriusGoals: 3, opponentGoals: 1, competitionType: CompetitionType.CUP }),
+      "me@x.se"
+    );
     await seat(await trip({ opponent: "Degerfors", kickoff: new Date("2026-04-12T13:00:00Z"), siriusGoals: 4, opponentGoals: 0 }), "me@x.se");
     // Not listed: a match with no result yet
-    await seat(await trip({ opponent: "Kalmar", kickoff: new Date("2026-07-05T13:00:00Z"), siriusGoals: null, opponentGoals: null }), "me@x.se");
+    await seat(await trip({ opponent: "Halmstad", kickoff: new Date("2026-07-05T13:00:00Z"), siriusGoals: null, opponentGoals: null }), "me@x.se");
 
     expect((await rewind("me@x.se")).results).toEqual([
-      { opponent: "Degerfors", abbreviation: "DEG", siriusGoals: 4, opponentGoals: 0, result: "won" },
-      { opponent: "Malmö FF", abbreviation: "MFF", siriusGoals: 1, opponentGoals: 2, result: "lost" }
+      {
+        team: "HERR",
+        competition: "Allsvenskan",
+        competitionType: "LEAGUE",
+        matches: [
+          { opponent: "Degerfors", abbreviation: "DEG", siriusGoals: 4, opponentGoals: 0, result: "won" },
+          { opponent: "Malmö FF", abbreviation: "MFF", siriusGoals: 1, opponentGoals: 2, result: "lost" }
+        ]
+      },
+      {
+        team: "HERR",
+        competition: "Svenska Cupen",
+        competitionType: "CUP",
+        matches: [{ opponent: "Kalmar", abbreviation: "KFF", siriusGoals: 3, opponentGoals: 1, result: "won" }]
+      }
     ]);
+  });
+
+  it("keeps the women's team's matches apart, out of the men's points and results", async () => {
+    await seat(await trip({ opponent: "Degerfors", siriusGoals: 1, opponentGoals: 1 }), "me@x.se");
+    await seat(
+      await trip({
+        opponent: "Hammarby",
+        kickoff: new Date("2026-05-17T11:00:00Z"),
+        siriusGoals: 5,
+        opponentGoals: 0,
+        team: SiriusTeam.DAM,
+        competition: "Elitettan"
+      }),
+      "me@x.se"
+    );
+
+    const r = await rewind("me@x.se");
+
+    // Still an away trip with Västra Sidan
+    expect(r.trips).toBe(2);
+    expect(r.points).toBe(1);
+    expect(r.record).toEqual({ won: 0, drawn: 1, lost: 0 });
+    expect(r.biggestWin).toBeNull();
+    expect(r.results.map((group) => [group.team, group.competition, group.matches.length])).toEqual([
+      ["HERR", "Allsvenskan", 1],
+      ["DAM", "Elitettan", 1]
+    ]);
+  });
+
+  it("leaves the women's team's away games out of the men's win rate and perfect season", async () => {
+    await seat(await trip({ siriusGoals: 2, opponentGoals: 0 }), "me@x.se");
+    await trip({ siriusGoals: 0, opponentGoals: 1, team: SiriusTeam.DAM, competition: "Elitettan" });
+
+    const r = await rewind("me@x.se");
+
+    expect(r.luckyCharm).toEqual({ withYou: 1, overall: 1 });
+    expect(r.perfectSeason).toMatchObject({ matches: 1 });
   });
 
   it("counts a trip with an unknown opponent without kilometres", async () => {
@@ -390,7 +456,8 @@ describe("stats", () => {
     await seat(await trip({ sport: "BANDY", kickoff: new Date("2026-02-10T13:00:00Z") }), "y@x.se");
     await trip();
 
-    expect((await rewind("me@x.se")).season).toEqual({ travellers: 3, trips: 2 });
+    // Four seats on two trips among three people
+    expect((await rewind("me@x.se")).season).toEqual({ travellers: 3, trips: 2, averageTrips: 1.3 });
   });
 
   it("counts a transferred seat only for whoever got it, among travellers too", async () => {
@@ -402,7 +469,7 @@ describe("stats", () => {
 
     const mine = await rewind("me@x.se");
     expect(mine.travelledWith).toBe(2);
-    expect(mine.season).toEqual({ travellers: 3, trips: 2 });
+    expect(mine.season).toEqual({ travellers: 3, trips: 2, averageTrips: 1.3 });
     const giver = await rewind("giver@x.se");
     expect(giver.trips).toBe(1);
     expect(giver.topPercent).toBeNull();
@@ -453,7 +520,7 @@ describe("stats", () => {
       luckyCharm: null,
       topPercent: null,
       travelledWith: 0,
-      season: { travellers: 0, trips: 0 },
+      season: { travellers: 0, trips: 0, averageTrips: 0 },
       transport: { bus: 0, train: 0 },
       medianDaysBookedAhead: null,
       firstTrip: null,

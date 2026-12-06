@@ -154,7 +154,6 @@
 .stamp {
   opacity: 0.9;
   transform: rotate(-12deg);
-  mix-blend-mode: multiply;
   animation: stamp 0.5s calc(var(--d) + 1.05s) cubic-bezier(0.3, 0.7, 0.4, 1.4) both;
 }
 

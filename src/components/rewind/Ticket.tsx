@@ -75,8 +75,9 @@ export const Ticket = ({ card, className, style }: { card: RewindCard; className
       <div className="mx-[22px] border-t-2 border-dashed border-black/20" />
       <div className="flex flex-1 flex-col justify-between px-[22px] pb-5 pt-[18px]">
         <div className="flex justify-between gap-3">
-          {card.stub?.map((field) => (
-            <div key={field.label} className={cn(styles.field, "flex min-w-0 flex-col gap-[3px]")}>
+          {card.stub?.map((field, k) => (
+            // Labels can repeat: two visits in one year
+            <div key={`${k}-${field.label}`} className={cn(styles.field, "flex min-w-0 flex-col gap-[3px]")}>
               <Label>{field.label}</Label>
               <p className={cn("m-0 truncate font-extrabold text-zinc-900", card.stub!.length > 2 ? "text-[15px]" : "text-[17px]")}>
                 {field.value}

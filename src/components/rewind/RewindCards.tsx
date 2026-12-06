@@ -13,6 +13,7 @@ import {
   Repeat,
   Route,
   Star,
+  Swords,
   Ticket as TicketIcon,
   TrainFront,
   Trophy,
@@ -20,9 +21,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode } from "react";
+import { CompetitionType, SiriusTeam, Sport } from "~/generated/prisma/browser";
 import { type AppRouter } from "~/server/api/root";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
-import { REWIND_DISTANCE_FROM, REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
+import { REWIND_KM_PER_HOUR } from "~/utils/rewindAssumptions";
 import { formatNumber, hoursComparison, kmComparison, percent, plural } from "./copy";
 import styles from "./rewind.module.css";
 import { CountUp, MonthBars, Results, RewindMap } from "./RewindVisuals";
@@ -38,6 +40,48 @@ const nameSize = (text: string) => (text.length > 12 ? 40 : text.length > 7 ? 52
 const MONTHS = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+type ResultGroup = RewindData["results"][number];
+
+// The rewind shows the men's team for now; the women's team's results come in their own lists
+const SHOWN_TEAM = SiriusTeam.HERR;
+
+/** Won, drawn, lost and goals in one competition, for the ticket's stub */
+const recordStub = (matches: ResultGroup["matches"]) => [
+  { label: "Vinst", value: matches.filter((m) => m.result === "won").length },
+  { label: "Oavgj.", value: matches.filter((m) => m.result === "drawn").length },
+  { label: "Förlust", value: matches.filter((m) => m.result === "lost").length },
+  {
+    label: "Mål",
+    value: `${matches.reduce((sum, m) => sum + m.siriusGoals, 0)}–${matches.reduce((sum, m) => sum + m.opponentGoals, 0)}`
+  }
+];
+
+/** A cup's or the playoff's results, on a ticket of their own after the league's */
+const competitionCard = (group: ResultGroup): RewindCard => {
+  const name = group.competitionType === CompetitionType.PLAYOFF ? "Slutspelet" : group.competition;
+  return {
+    key: `results-${group.competitionType}-${group.competition}`,
+    kicker: name,
+    icon: Swords,
+    content: (
+      <>
+        <Lead>I {name} såg du</Lead>
+        <BigWith value={<CountUp value={group.matches.length} />} unit={group.matches.length === 1 ? "match" : "matcher"} />
+        <Results results={group.matches} />
+      </>
+    ),
+    stub: recordStub(group.matches)
+  };
+};
+
+/** "2026" for football, "25/26" for a bandy season */
+const seasonOf = (date: Date, sport: Sport) => {
+  if (sport === Sport.FOTBOLL) return formatSwedishTime(date, "yyyy");
+  const year = Number(formatSwedishTime(date, "yyyy"));
+  const start = Number(formatSwedishTime(date, "M")) >= 8 ? year : year - 1;
+  return `${String(start % 100).padStart(2, "0")}/${String((start + 1) % 100).padStart(2, "0")}`;
+};
 
 /** The "LEGEND!" stamp sits under the perfect season's text, where the card leaves room */
 const BELOW_TEXT = { top: 332, left: 96 };
@@ -74,7 +118,9 @@ export const rewindCards = (
   }
 
   const period = rewind.period.replace("-", "/");
-  const games = rewind.record.won + rewind.record.drawn + rewind.record.lost;
+  const shown = rewind.results.filter((group) => group.team === SHOWN_TEAM);
+  const league = shown.find((group) => group.competitionType === CompetitionType.LEAGUE);
+  const otherCompetitions = shown.filter((group) => group !== league);
   const best = rewind.trips >= 2 ? theme.monthOrder.reduce((a, b) => (rewind.perMonth[b]! > rewind.perMonth[a]! ? b : a)) : null;
   const champions = rewind.champions?.sawItWon ? { ...rewind.champions, sawItWon: rewind.champions.sawItWon } : null;
 
@@ -155,7 +201,6 @@ export const rewindCards = (
               {kmComparison(rewind.km) && <Note>{kmComparison(rewind.km)}</Note>}
             </>
           ),
-          footnote: <>Uppskattat vägavstånd tur och retur från {REWIND_DISTANCE_FROM} till arenan.</>,
           stub: [
             { label: "Från", value: "UKK" },
             ...(rewind.longestTrip ? [{ label: "Längst", value: rewind.longestTrip.city }] : []),
@@ -175,14 +220,13 @@ export const rewindCards = (
               {hoursComparison(rewind.hours) && <Note>{hoursComparison(rewind.hours)}</Note>}
             </>
           ),
-          footnote: `Baserat på en snitthastighet på ${REWIND_KM_PER_HOUR} km/h, utan pauser.`,
           stub: [
             { label: "Per resa", value: `${formatNumber(Math.round(rewind.hours / rewind.trips))} h` },
             { label: "Snitt", value: `${REWIND_KM_PER_HOUR} km/h` }
           ]
         }
       : null,
-    games > 0
+    league
       ? {
           key: "points",
           kicker: "Poäng",
@@ -191,17 +235,13 @@ export const rewindCards = (
             <>
               <Lead>Du såg blåsvart ta</Lead>
               <BigWith value={<CountUp value={rewind.points} />} unit="poäng" />
-              <Results results={rewind.results} />
+              <Results results={league.matches} />
             </>
           ),
-          stub: [
-            { label: "Vinst", value: rewind.record.won },
-            { label: "Oavgj.", value: rewind.record.drawn },
-            { label: "Förlust", value: rewind.record.lost },
-            { label: "Mål", value: `${rewind.goals.scored}–${rewind.goals.conceded}` }
-          ]
+          stub: recordStub(league.matches)
         }
       : null,
+    ...otherCompetitions.map(competitionCard),
     rewind.biggestWin
       ? {
           key: "biggest-win",
@@ -213,9 +253,7 @@ export const rewindCards = (
               <Big size={120}>
                 {rewind.biggestWin.siriusGoals}–{rewind.biggestWin.opponentGoals}
               </Big>
-              <Note>
-                Mot {rewind.biggestWin.opponent}, {formatSwedishTime(rewind.biggestWin.date, "d MMMM")}.
-              </Note>
+              <Note>Stor och tung, blåsvart pung.</Note>
             </>
           ),
           stub: [
@@ -233,11 +271,10 @@ export const rewindCards = (
             <>
               <Lead>Längsta resan gick till</Lead>
               <Big size={nameSize(rewind.longestTrip.opponent)}>{rewind.longestTrip.opponent}</Big>
-              <Note>{formatNumber(rewind.longestTrip.km)} km tur och retur.</Note>
             </>
           ),
           stub: [
-            { label: "Stad", value: rewind.longestTrip.city },
+            { label: "Arena", value: rewind.longestTrip.arena },
             { label: "Tur och retur", value: `${formatNumber(rewind.longestTrip.km)} km` }
           ]
         }
@@ -258,11 +295,17 @@ export const rewindCards = (
               </Note>
             </>
           ),
-          stub: [
-            { label: "Gånger", value: rewind.topOpponent.trips },
-            { label: capitalise(theme.thisPeriod), value: rewind.topOpponent.thisPeriod },
-            { label: "Sedan", value: formatSwedishTime(rewind.topOpponent.since, "yyyy") }
-          ]
+          // The score from each visit, the latest four
+          stub:
+            rewind.topOpponent.visits.length > 0
+              ? rewind.topOpponent.visits.slice(-4).map((visit) => ({
+                  label: seasonOf(visit.date, rewind.sport),
+                  value: `${visit.siriusGoals}–${visit.opponentGoals}`
+                }))
+              : [
+                  { label: "Gånger", value: rewind.topOpponent.trips },
+                  { label: "Sedan", value: formatSwedishTime(rewind.topOpponent.since, "yyyy") }
+                ]
         }
       : null,
     best !== null
@@ -293,11 +336,7 @@ export const rewindCards = (
               <Big size={96}>{percent(rewind.luckyCharm.withYou)}</Big>
               <Note>av bortamatcherna du var på vann Sirius.</Note>
             </>
-          ),
-          stub: [
-            { label: "Med dig", value: percent(rewind.luckyCharm.withYou) },
-            { label: "Alla bortamatcher", value: percent(rewind.luckyCharm.overall) }
-          ]
+          )
         }
       : null,
     {
@@ -319,10 +358,7 @@ export const rewindCards = (
           )}
         </>
       ),
-      stub: [
-        { label: "Bortaresor", value: formatNumber(rewind.season.trips) },
-        { label: "Med dig", value: formatNumber(rewind.travelledWith) }
-      ]
+      stub: [{ label: "Bortaresor", value: formatNumber(rewind.season.trips) }]
     },
     rewind.topPercent
       ? {
@@ -340,7 +376,8 @@ export const rewindCards = (
           ),
           stub: [
             { label: "Dina resor", value: formatNumber(rewind.trips) },
-            { label: "Resenärer", value: formatNumber(rewind.season.travellers) }
+            // How many trips the average traveller made
+            { label: "Snittet", value: formatNumber(rewind.season.averageTrips) }
           ]
         }
       : null,
@@ -441,8 +478,8 @@ export const rewindCards = (
         </>
       ),
       action: share,
-      // On the stub, which has no facts on this card
-      stamp: rewind.perfectSeason ? { text: "Perfekt säsong", color: GOLD, style: { top: 404, right: 18 } } : undefined
+      // Centred on the stub, which has no facts on this card, and clear of the notches either side
+      stamp: rewind.perfectSeason ? { text: "Perfekt säsong", color: GOLD, style: { top: 434, left: 45 } } : undefined
     }
   ];
   return cards.filter((card): card is RewindCard => card !== null);

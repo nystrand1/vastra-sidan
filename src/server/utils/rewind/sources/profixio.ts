@@ -42,6 +42,7 @@ const parseRow = (row: HTMLElement, competition: BandyCompetition): SiriusMatchI
     source: MatchSource.PROFIXIO,
     externalId: id,
     sport: Sport.BANDY,
+    team: competition.team,
     competition: competition.competition,
     competitionType: isPlayoff ? CompetitionType.PLAYOFF : competition.defaultType,
     season: competition.season,

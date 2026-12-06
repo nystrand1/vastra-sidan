@@ -29,6 +29,7 @@ describe("football matches from TheSportsDB", () => {
         source: "THESPORTSDB",
         externalId: "1",
         sport: "FOTBOLL",
+        team: "HERR",
         competition: "Allsvenskan",
         competitionType: "LEAGUE",
         season: "2026",

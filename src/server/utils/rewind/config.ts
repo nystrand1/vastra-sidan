@@ -1,5 +1,5 @@
 import { fromZonedTime } from "date-fns-tz";
-import { CompetitionType, Sport } from "~/generated/prisma/client";
+import { CompetitionType, SiriusTeam, Sport } from "~/generated/prisma/client";
 import { featureFlags } from "~/utils/featureFlags";
 
 export interface FootballCompetition {
@@ -7,6 +7,8 @@ export interface FootballCompetition {
   leagueId: string;
   /** TheSportsDB season: "2026" for Allsvenskan, "2025-2026" for Svenska Cupen */
   season: string;
+  /** Sirius' men's or women's team: a women's competition goes in with `SiriusTeam.DAM` */
+  team: SiriusTeam;
   competition: string;
   competitionType: CompetitionType;
   rounds: number[];
@@ -15,6 +17,7 @@ export interface FootballCompetition {
 const allsvenskan = (season: string): FootballCompetition => ({
   leagueId: "4347",
   season,
+  team: SiriusTeam.HERR,
   competition: "Allsvenskan",
   competitionType: CompetitionType.LEAGUE,
   rounds: Array.from({ length: 30 }, (_, i) => i + 1)
@@ -24,6 +27,7 @@ const allsvenskan = (season: string): FootballCompetition => ({
 const svenskaCupen = (season: string): FootballCompetition => ({
   leagueId: "4756",
   season,
+  team: SiriusTeam.HERR,
   competition: "Svenska Cupen",
   competitionType: CompetitionType.CUP,
   rounds: [1, 2, 3, 125, 150, 200]
@@ -47,6 +51,8 @@ export interface BandyCompetition {
   teamId: string;
   /** "2025/26" */
   season: string;
+  /** Sirius' men's or women's team */
+  team: SiriusTeam;
   competition: string;
   /** Rows with a round label ("1/4 - B1 (1/5)") are playoff games; the rest get this type. */
   defaultType: CompetitionType;
@@ -58,9 +64,9 @@ export interface BandyCompetition {
  * league page. Svenska Cupen 2025/26 isn't known yet.
  */
 export const BANDY_COMPETITIONS: BandyCompetition[] = [
-  { leagueId: "17893", teamId: "1447886", season: "2025/26", competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
-  { leagueId: "28500", teamId: "1584303", season: "2026/27", competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
-  { leagueId: "28559", teamId: "1606518", season: "2026/27", competition: "Svenska Cupen", defaultType: CompetitionType.CUP }
+  { leagueId: "17893", teamId: "1447886", season: "2025/26", team: SiriusTeam.HERR, competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
+  { leagueId: "28500", teamId: "1584303", season: "2026/27", team: SiriusTeam.HERR, competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
+  { leagueId: "28559", teamId: "1606518", season: "2026/27", team: SiriusTeam.HERR, competition: "Svenska Cupen", defaultType: CompetitionType.CUP }
 ];
 
 /** The bandy season a date falls in, "2025/26" for 1 Aug 2025 – 31 Jul 2026. */

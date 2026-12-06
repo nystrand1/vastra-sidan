@@ -189,8 +189,8 @@ const ResultBadge = ({ result, size }: { result: keyof typeof RESULT_LETTER; siz
   </span>
 );
 
-/** The user's results: a list with names for a few matches, a grid of abbreviations for more. */
-export const Results = ({ results }: { results: RewindData["results"] }) => {
+/** Results in one competition: a list with names for a few matches, a grid of abbreviations for more. */
+export const Results = ({ results }: { results: RewindData["results"][number]["matches"] }) => {
   if (results.length <= 6) {
     return (
       <div className="flex flex-col">

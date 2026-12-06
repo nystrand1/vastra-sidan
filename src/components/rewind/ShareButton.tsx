@@ -46,9 +46,9 @@ export const ShareButton = ({ sport, period }: { sport: Sport; period: string })
       type="button"
       onClick={() => void share()}
       disabled={busy}
-      className="flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-5 py-3.5 font-extrabold text-zinc-900 disabled:opacity-60"
+      className="mx-auto flex items-center justify-center gap-2 rounded-full bg-yellow-400 px-6 py-2.5 text-[15px] font-extrabold text-zinc-900 disabled:opacity-60"
     >
-      <Share2 className="h-[18px] w-[18px]" aria-hidden />
+      <Share2 className="h-4 w-4" aria-hidden />
       {busy ? "Skapar bild..." : "Dela ditt år"}
     </button>
   );

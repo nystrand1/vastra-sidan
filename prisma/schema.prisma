@@ -170,6 +170,12 @@ enum Sport {
   BANDY
 }
 
+/// Sirius' men's or women's team
+enum SiriusTeam {
+  HERR
+  DAM
+}
+
 enum CompetitionType {
   LEAGUE
   CUP
@@ -189,6 +195,7 @@ model SiriusMatch {
   source          MatchSource
   externalId      String
   sport           Sport
+  team            SiriusTeam      @default(HERR)
   competition     String
   competitionType CompetitionType
   /// "2026" for football, "2025/26" for bandy
