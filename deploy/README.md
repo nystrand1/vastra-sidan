@@ -310,15 +310,17 @@ both hosts without the redirect, sign-in from the host that is not `BETTER_AUTH_
       not. Keep `NEXT_PUBLIC_ENABLE_LOGIN=false`. The workflow at this commit still reads
       `NEXTAUTH_SECRET` and `NEXTAUTH_URL`, so keep them until step 6.1.
 
-   To deploy everything at once instead, skip step 2 and step 4's first run; do steps 3 and 5
-   before step 6, and run the backfill in step 7.
+   To deploy everything at once instead, skip step 2 and step 4's first run; do step 5 before
+   step 6, then step 3 right after step 6.6, and the backfill in step 7.
 3. **Normalise emails.** With the invocation above:
    ```bash
    pnpm script scripts/accounts/normalise-emails.ts --dry-run
    ```
-   It prints JSON and exits 1 if lowercasing would make two rows collide. Nothing is written then:
-   merge the duplicates by hand and run again. When the dry run is clean, run it without
-   `--dry-run`.
+   It also lowercases `StripePayment.payerEmail`, so it needs the schema push that adds that
+   column (step 2.1, or step 6.4 when deploying everything at once); before it, even the dry run
+   fails with "Unknown column 'payerEmail'". It prints JSON and exits 1 if lowercasing would make
+   two rows collide. Nothing is written then: merge the duplicates by hand and run again. When
+   the dry run is clean, run it without `--dry-run`.
 4. **Backfill event payers.** At this commit the backfill only covers event bookings, so it
    prints `fromStripe`, `fromFirstTraveller` and `adminComp` (no `memberships`). It aborts on any
    Stripe error other than a 404, so re-run it after a network or rate-limit failure; it only
