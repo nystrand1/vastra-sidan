@@ -242,7 +242,7 @@ export const createSiriusMatch = (overrides: Partial<SiriusMatchInput> = {}) => 
     data: {
       source: MatchSource.THESPORTSDB,
       externalId: `match-${n}`,
-      sport: Sport.FOTBOLL,
+      sport: Sport.FOOTBALL,
       competition: "Allsvenskan",
       competitionType: CompetitionType.LEAGUE,
       season: "2026",

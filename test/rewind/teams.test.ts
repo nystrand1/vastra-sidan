@@ -52,14 +52,14 @@ describe("team names", () => {
   });
 
   it("abbreviates a club the way supporters do, by its key", () => {
-    expect(teamAbbreviation("FOTBOLL", "Malmö FF")).toBe("MFF");
-    expect(teamAbbreviation("FOTBOLL", "IFK Norrköping")).toBe("NOR");
-    expect(teamAbbreviation("FOTBOLL", "Västerås SK")).toBe("VSK");
+    expect(teamAbbreviation("FOOTBALL", "Malmö FF")).toBe("MFF");
+    expect(teamAbbreviation("FOOTBALL", "IFK Norrköping")).toBe("NOR");
+    expect(teamAbbreviation("FOOTBALL", "Västerås SK")).toBe("VSK");
     expect(teamAbbreviation("BANDY", "Edsbyns IF Bandyförening")).toBe("EDS");
   });
 
   it("abbreviates an unknown club by its first three letters", () => {
-    expect(teamAbbreviation("FOTBOLL", "Okänt FK")).toBe("OKÄ");
+    expect(teamAbbreviation("FOOTBALL", "Okänt FK")).toBe("OKÄ");
   });
 });
 

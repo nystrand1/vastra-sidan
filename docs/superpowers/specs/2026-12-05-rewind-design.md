@@ -115,7 +115,7 @@ replacing one file.
 
 ## Data model
 
-New enum `Sport { FOTBOLL, BANDY }` and enum `CompetitionType { LEAGUE, CUP, PLAYOFF }`.
+New enum `Sport { FOOTBALL, BANDY }` and enum `CompetitionType { LEAGUE, CUP, PLAYOFF }`.
 
 New model `SiriusMatch` (every Sirius match, home and away):
 

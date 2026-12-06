@@ -63,7 +63,7 @@ export const opponentFromEventName = (eventName: string): string => {
 
 /** Short names supporters use, by teamKey. Add new opponents when they're promoted. */
 const ABBREVIATIONS: Record<Sport, Record<string, string>> = {
-  [Sport.FOTBOLL]: {
+  [Sport.FOOTBALL]: {
     hammarby: "HIF",
     djurgarden: "DIF",
     aik: "AIK",

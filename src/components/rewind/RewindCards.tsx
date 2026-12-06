@@ -44,7 +44,7 @@ const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 type ResultGroup = RewindData["results"][number];
 
 // The rewind shows the men's team for now; the women's team's results come in their own lists
-const SHOWN_TEAM = SiriusTeam.HERR;
+const SHOWN_TEAM = SiriusTeam.MEN;
 
 /** Won, drawn, lost and goals in one competition, for the ticket's stub */
 const recordStub = (matches: ResultGroup["matches"]) => [
@@ -77,7 +77,7 @@ const competitionCard = (group: ResultGroup): RewindCard => {
 
 /** "2026" for football, "25/26" for a bandy season */
 const seasonOf = (date: Date, sport: Sport) => {
-  if (sport === Sport.FOTBOLL) return formatSwedishTime(date, "yyyy");
+  if (sport === Sport.FOOTBALL) return formatSwedishTime(date, "yyyy");
   const year = Number(formatSwedishTime(date, "yyyy"));
   const start = Number(formatSwedishTime(date, "M")) >= 8 ? year : year - 1;
   return `${String(start % 100).padStart(2, "0")}/${String((start + 1) % 100).padStart(2, "0")}`;

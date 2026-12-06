@@ -24,7 +24,7 @@ const toMatch = (event: TsdbEvent, competition: FootballCompetition): SiriusMatc
   return {
     source: MatchSource.THESPORTSDB,
     externalId: event.idEvent,
-    sport: Sport.FOTBOLL,
+    sport: Sport.FOOTBALL,
     team: competition.team,
     competition: competition.competition,
     competitionType: competition.competitionType,

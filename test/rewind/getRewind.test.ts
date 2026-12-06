@@ -14,21 +14,21 @@ import { createEvent, createSiriusMatch, participantInput } from "../helpers/fac
 import { bookAndPay } from "../helpers/flows";
 import { publicCaller } from "../helpers/caller";
 
-const FOOTBALL_2026: RewindId = { sport: "FOTBOLL", period: "2026" };
+const FOOTBALL_2026: RewindId = { sport: "FOOTBALL", period: "2026" };
 const rewind = (email: string, id: RewindId = FOOTBALL_2026) => getRewind(prisma, email, id);
 
 let n = 0;
 
 /** A past away trip to `opponent`, linked to its match. */
 const trip = async ({
-  sport = "FOTBOLL",
+  sport = "FOOTBALL",
   opponent = "Degerfors",
   kickoff = new Date("2026-05-10T13:00:00Z"),
   siriusGoals = 2,
   opponentGoals = 1,
   competitionType = CompetitionType.LEAGUE,
   competition = competitionType === CompetitionType.CUP ? "Svenska Cupen" : "Allsvenskan",
-  team = SiriusTeam.HERR,
+  team = SiriusTeam.MEN,
   description = "Avgång från UKK",
   linked = true
 }: {
@@ -157,7 +157,7 @@ describe("which trips count", () => {
     const match = await createSiriusMatch({ homeTeam: "Kalmar", kickoff });
     await prisma.vastraEvent.update({
       where: { id: event.id },
-      data: { date: subHours(kickoff, 6), siriusMatchId: match.id, sport: "FOTBOLL" }
+      data: { date: subHours(kickoff, 6), siriusMatchId: match.id, sport: "FOOTBALL" }
     });
 
     expect((await rewind("to@x.se")).trips).toBe(1);
@@ -188,12 +188,12 @@ describe("which trips count", () => {
   it("leaves out a trip that hasn't left yet", async () => {
     await seat(await trip({ kickoff: addDays(new Date(), 3) }), "me@x.se");
 
-    expect((await rewind("me@x.se", { sport: "FOTBOLL", period: String(addDays(new Date(), 3).getFullYear()) })).trips).toBe(0);
+    expect((await rewind("me@x.se", { sport: "FOOTBALL", period: String(addDays(new Date(), 3).getFullYear()) })).trips).toBe(0);
   });
 
   it("counts a trip with an admin-set sport and no match, without results", async () => {
     const t = await trip({ linked: false, opponent: "Degerfors" });
-    await prisma.vastraEvent.update({ where: { id: t.event.id }, data: { sport: "FOTBOLL", matchLinkedManually: true } });
+    await prisma.vastraEvent.update({ where: { id: t.event.id }, data: { sport: "FOOTBALL", matchLinkedManually: true } });
     await seat(t, "me@x.se");
 
     const r = await rewind("me@x.se");
@@ -343,7 +343,7 @@ describe("stats", () => {
 
     expect((await rewind("me@x.se")).results).toEqual([
       {
-        team: "HERR",
+        team: "MEN",
         competition: "Allsvenskan",
         competitionType: "LEAGUE",
         matches: [
@@ -352,7 +352,7 @@ describe("stats", () => {
         ]
       },
       {
-        team: "HERR",
+        team: "MEN",
         competition: "Svenska Cupen",
         competitionType: "CUP",
         matches: [{ opponent: "Kalmar", abbreviation: "KFF", siriusGoals: 3, opponentGoals: 1, result: "won" }]
@@ -368,7 +368,7 @@ describe("stats", () => {
         kickoff: new Date("2026-05-17T11:00:00Z"),
         siriusGoals: 5,
         opponentGoals: 0,
-        team: SiriusTeam.DAM,
+        team: SiriusTeam.WOMEN,
         competition: "Elitettan"
       }),
       "me@x.se"
@@ -382,14 +382,14 @@ describe("stats", () => {
     expect(r.record).toEqual({ won: 0, drawn: 1, lost: 0 });
     expect(r.biggestWin).toBeNull();
     expect(r.results.map((group) => [group.team, group.competition, group.matches.length])).toEqual([
-      ["HERR", "Allsvenskan", 1],
-      ["DAM", "Elitettan", 1]
+      ["MEN", "Allsvenskan", 1],
+      ["WOMEN", "Elitettan", 1]
     ]);
   });
 
   it("leaves the women's team's away games out of the men's win rate and perfect season", async () => {
     await seat(await trip({ siriusGoals: 2, opponentGoals: 0 }), "me@x.se");
-    await trip({ siriusGoals: 0, opponentGoals: 1, team: SiriusTeam.DAM, competition: "Elitettan" });
+    await trip({ siriusGoals: 0, opponentGoals: 1, team: SiriusTeam.WOMEN, competition: "Elitettan" });
 
     const r = await rewind("me@x.se");
 
@@ -513,7 +513,7 @@ describe("stats", () => {
 
   it("returns zeros and nulls for a user with no trips", async () => {
     expect(await rewind("nobody@x.se")).toEqual({
-      sport: "FOTBOLL",
+      sport: "FOOTBALL",
       period: "2026",
       label: "2026",
       trips: 0,

@@ -12,9 +12,9 @@ const eventById = (id: string) => prisma.vastraEvent.findUniqueOrThrow({ where: 
 describe("admin: trips for the rewind", () => {
   it("suggests a sport from keywords, then the month", () => {
     expect(suggestSport({ name: "Bandy: Edsbyn", description: "", date: new Date("2026-07-01") })).toBe("BANDY");
-    expect(suggestSport({ name: "Edsbyn", description: "Fotbollsresa", date: new Date("2026-01-10") })).toBe("FOTBOLL");
+    expect(suggestSport({ name: "Edsbyn", description: "Fotbollsresa", date: new Date("2026-01-10") })).toBe("FOOTBALL");
     expect(suggestSport({ name: "Edsbyn", description: "", date: new Date("2026-01-10") })).toBe("BANDY");
-    expect(suggestSport({ name: "Kalmar", description: "", date: new Date("2026-05-10") })).toBe("FOTBOLL");
+    expect(suggestSport({ name: "Kalmar", description: "", date: new Date("2026-05-10") })).toBe("FOOTBALL");
     expect(suggestSport({ name: "Kalmar", description: "", date: new Date("2026-11-20") })).toBe("BANDY");
   });
 
@@ -23,16 +23,16 @@ describe("admin: trips for the rewind", () => {
     const match = await createSiriusMatch({ homeTeam: "Kalmar", kickoff: addHours(departure, 5) });
     const unmatched = await createEvent({ name: "Malmö FF - 2 maj", departure: subDays(departure, 1) });
     const farAway = await createEvent({ name: "Okänt FK - 3 maj", departure: subDays(departure, 2) });
-    await prisma.vastraEvent.update({ where: { id: farAway.id }, data: { sport: "FOTBOLL", matchLinkedManually: true } });
+    await prisma.vastraEvent.update({ where: { id: farAway.id }, data: { sport: "FOOTBALL", matchLinkedManually: true } });
     await createEvent({ name: "Kommande - 1 jan", departure: addDays(new Date(), 5) });
     await linkEventsToMatches(prisma);
 
     const rows = await adminCaller().admin.getRewindTrips();
 
     expect(rows.map((r) => r.eventId)).toEqual([linked.id, unmatched.id, farAway.id]);
-    expect(rows[0]).toMatchObject({ sport: "FOTBOLL", manual: false, suggestedSport: null, missingDistance: false, match: { id: match.id, siriusGoals: 2, opponentGoals: 1 } });
+    expect(rows[0]).toMatchObject({ sport: "FOOTBALL", manual: false, suggestedSport: null, missingDistance: false, match: { id: match.id, siriusGoals: 2, opponentGoals: 1 } });
     expect(rows[1]).toMatchObject({ sport: null, match: null, suggestedSport: expect.any(String), missingDistance: false });
-    expect(rows[2]).toMatchObject({ sport: "FOTBOLL", manual: true, match: null, missingDistance: true });
+    expect(rows[2]).toMatchObject({ sport: "FOOTBALL", manual: true, match: null, missingDistance: true });
   });
 
   it("offers matches within three days of departure to pick from", async () => {
@@ -66,9 +66,9 @@ describe("admin: trips for the rewind", () => {
   it("sets only the sport for a trip with no match", async () => {
     const event = await createEvent({ name: "Europa - 1 aug", departure });
 
-    await adminCaller().admin.linkTrip({ eventId: event.id, siriusMatchId: null, sport: "FOTBOLL" });
+    await adminCaller().admin.linkTrip({ eventId: event.id, siriusMatchId: null, sport: "FOOTBALL" });
 
-    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: null, sport: "FOTBOLL", matchLinkedManually: true });
+    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: null, sport: "FOOTBALL", matchLinkedManually: true });
   });
 
   it("returns a trip to automatic linking when both are cleared", async () => {
@@ -78,7 +78,7 @@ describe("admin: trips for the rewind", () => {
 
     await adminCaller().admin.linkTrip({ eventId: event.id, siriusMatchId: null, sport: null });
 
-    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: match.id, sport: "FOTBOLL", matchLinkedManually: false });
+    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: match.id, sport: "FOOTBALL", matchLinkedManually: false });
   });
 
   it("is admin-only", async () => {

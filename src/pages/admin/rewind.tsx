@@ -16,7 +16,7 @@ import { formatSwedishTime } from "~/utils/formatSwedishTime";
 
 type TripRow = inferRouterOutputs<AppRouter>["admin"]["getRewindTrips"][number];
 
-const sportName: Record<Sport, string> = { [Sport.FOTBOLL]: "Fotboll", [Sport.BANDY]: "Bandy" };
+const sportName: Record<Sport, string> = { [Sport.FOOTBALL]: "Fotboll", [Sport.BANDY]: "Bandy" };
 
 const score = (match: NonNullable<TripRow["match"]>) =>
   match.siriusGoals === null || match.opponentGoals === null
@@ -43,7 +43,7 @@ const MatchPicker = ({ eventId, onPicked }: { eventId: string; onPicked: (matchI
       {candidates.map((m) => (
         <option key={m.id} value={m.id}>
           {formatSwedishTime(m.kickoff, "yyyy-MM-dd HH:mm")} {m.homeTeam} - {m.awayTeam} ({sportName[m.sport]}
-          {m.team === SiriusTeam.DAM ? ", dam" : ""})
+          {m.team === SiriusTeam.WOMEN ? ", dam" : ""})
         </option>
       ))}
     </select>

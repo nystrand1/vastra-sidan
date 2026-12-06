@@ -167,14 +167,14 @@ model VastraEvent {
 }
 
 enum Sport {
-  FOTBOLL
+  FOOTBALL
   BANDY
 }
 
 /// Sirius' men's or women's team
 enum SiriusTeam {
-  HERR
-  DAM
+  MEN
+  WOMEN
 }
 
 enum CompetitionType {
@@ -196,7 +196,7 @@ model SiriusMatch {
   source                 MatchSource
   externalId             String
   sport                  Sport
-  team                   SiriusTeam      @default(HERR)
+  team                   SiriusTeam      @default(MEN)
   competition            String
   competitionType        CompetitionType
   /// The source's own season label: "2026" or "2025-2026" (TheSportsDB), "2025/26" (Profixio).

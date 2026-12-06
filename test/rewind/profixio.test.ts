@@ -13,7 +13,7 @@ describe("bandy matches from Profixio", () => {
       source: "PROFIXIO",
       externalId: "32565152",
       sport: "BANDY",
-      team: "HERR",
+      team: "MEN",
       competition: "Elitserien",
       competitionType: "PLAYOFF",
       season: "2025/26",

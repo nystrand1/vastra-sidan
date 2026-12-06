@@ -583,10 +583,8 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
 `www.profixio.com`.
 
 1. **Schema.** `pnpm prisma db push` against the database (adds `SiriusMatch`, with its `team`
-   column defaulting to `HERR`, and three nullable columns on `VastraEvent`; nothing is dropped).
-   Push before deploying the code. If an earlier version of this branch was already pushed, `db push`
-   asks to drop `SiriusMatch.opponent`: that column only held a key now worked out from the team
-   names, so `--accept-data-loss` loses nothing.
+   column defaulting to `MEN`, and three nullable columns on `VastraEvent`; nothing is dropped).
+   Push before deploying the code.
 2. **Daily sync.** Add a daily WP-Cron event in `themes/storefront/inc/vss-functions.php`, like the
    other cron jobs, that POSTs to
    `https://www.vastrasidan.se/api/trpc/cron.syncSiriusMatches?cron-key=<CRON_KEY>`. It fetches the
@@ -628,8 +626,8 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
   `FOOTBALL_COMPETITIONS`.
 - Bandy: add the new Profixio league and team IDs to `BANDY_COMPETITIONS`, from the URL of
   Sirius's team page on Profixio: `https://www.profixio.com/app/leagueid<league>/teams/<team>`.
-- Each competition names its team (`team: SiriusTeam.HERR`). The women's team's competitions can be
-  added with `SiriusTeam.DAM`: their trips then count as trips, and their results are listed apart,
+- Each competition names its team (`team: SiriusTeam.MEN`). The women's team's competitions can be
+  added with `SiriusTeam.WOMEN`: their trips then count as trips, and their results are listed apart,
   but the rewind's cards and match stats are about the men's team for now.
 - Add a `REWINDS` entry with its `opensAt`: football in early December, bandy after the final in
   March. If Sirius won a title that period, add `champions` (`{ title, message }`): whoever went to

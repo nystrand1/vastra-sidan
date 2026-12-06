@@ -61,7 +61,7 @@ export const findMatchForEvent = (
       )
       .sort(
         (a, b) =>
-          Number(b.team === SiriusTeam.HERR) - Number(a.team === SiriusTeam.HERR) || a.kickoff.getTime() - b.kickoff.getTime()
+          Number(b.team === SiriusTeam.MEN) - Number(a.team === SiriusTeam.MEN) || a.kickoff.getTime() - b.kickoff.getTime()
       )[0] ?? null
   );
 };

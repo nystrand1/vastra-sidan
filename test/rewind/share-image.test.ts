@@ -24,7 +24,7 @@ const signedIn = async () => {
 const kalmarTrip = async (email: string) => {
   const event = await createEvent({ name: "Kalmar - 8 november", departure: new Date("2026-11-08T08:00:00Z") });
   const match = await createSiriusMatch({ kickoff: new Date("2026-11-08T14:00:00Z") });
-  await prisma.vastraEvent.update({ where: { id: event.id }, data: { siriusMatchId: match.id, sport: "FOTBOLL" } });
+  await prisma.vastraEvent.update({ where: { id: event.id }, data: { siriusMatchId: match.id, sport: "FOOTBALL" } });
   const participant = await prisma.participant.create({
     data: { name: "Me", email, phone: "070", eventId: event.id, busId: event.buses[0]!.id }
   });
@@ -35,7 +35,7 @@ const kalmarTrip = async (email: string) => {
 
 describe("the rewind share image", () => {
   it("refuses signed-out requests", async () => {
-    const res = await GET(new Request(url("sport=FOTBOLL&period=2026")));
+    const res = await GET(new Request(url("sport=FOOTBALL&period=2026")));
     expect(res.status).toBe(401);
   });
 
@@ -44,7 +44,7 @@ describe("the rewind share image", () => {
     await kalmarTrip(user.email);
     at("2026-12-05T12:00:00Z");
 
-    const res = await GET(new Request(url("sport=FOTBOLL&period=2026"), { headers: { cookie } }));
+    const res = await GET(new Request(url("sport=FOOTBALL&period=2026"), { headers: { cookie } }));
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
@@ -60,7 +60,7 @@ describe("the rewind share image", () => {
     const { cookie } = await signedIn();
     at("2026-11-15T12:00:00Z");
 
-    for (const query of ["sport=FOTBOLL&period=2026", "sport=FOTBOLL&period=2019", "sport=TENNIS&period=2026", "sport=FOTBOLL"]) {
+    for (const query of ["sport=FOOTBALL&period=2026", "sport=FOOTBALL&period=2019", "sport=TENNIS&period=2026", "sport=FOOTBALL"]) {
       const res = await GET(new Request(url(query), { headers: { cookie } }));
       expect(res.status, query).toBe(404);
     }

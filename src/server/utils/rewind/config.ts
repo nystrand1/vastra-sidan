@@ -7,7 +7,7 @@ export interface FootballCompetition {
   leagueId: string;
   /** TheSportsDB season: "2026" for Allsvenskan, "2025-2026" for Svenska Cupen */
   season: string;
-  /** Sirius' men's or women's team: a women's competition goes in with `SiriusTeam.DAM` */
+  /** Sirius' men's or women's team: a women's competition goes in with `SiriusTeam.WOMEN` */
   team: SiriusTeam;
   competition: string;
   competitionType: CompetitionType;
@@ -17,7 +17,7 @@ export interface FootballCompetition {
 const allsvenskan = (season: string): FootballCompetition => ({
   leagueId: "4347",
   season,
-  team: SiriusTeam.HERR,
+  team: SiriusTeam.MEN,
   competition: "Allsvenskan",
   competitionType: CompetitionType.LEAGUE,
   rounds: Array.from({ length: 30 }, (_, i) => i + 1)
@@ -27,7 +27,7 @@ const allsvenskan = (season: string): FootballCompetition => ({
 const svenskaCupen = (season: string): FootballCompetition => ({
   leagueId: "4756",
   season,
-  team: SiriusTeam.HERR,
+  team: SiriusTeam.MEN,
   competition: "Svenska Cupen",
   competitionType: CompetitionType.CUP,
   rounds: [1, 2, 3, 125, 150, 200]
@@ -64,9 +64,9 @@ export interface BandyCompetition {
  * league page. Svenska Cupen 2025/26 isn't known yet.
  */
 export const BANDY_COMPETITIONS: BandyCompetition[] = [
-  { leagueId: "17893", teamId: "1447886", season: "2025/26", team: SiriusTeam.HERR, competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
-  { leagueId: "28500", teamId: "1584303", season: "2026/27", team: SiriusTeam.HERR, competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
-  { leagueId: "28559", teamId: "1606518", season: "2026/27", team: SiriusTeam.HERR, competition: "Svenska Cupen", defaultType: CompetitionType.CUP }
+  { leagueId: "17893", teamId: "1447886", season: "2025/26", team: SiriusTeam.MEN, competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
+  { leagueId: "28500", teamId: "1584303", season: "2026/27", team: SiriusTeam.MEN, competition: "Elitserien", defaultType: CompetitionType.LEAGUE },
+  { leagueId: "28559", teamId: "1606518", season: "2026/27", team: SiriusTeam.MEN, competition: "Svenska Cupen", defaultType: CompetitionType.CUP }
 ];
 
 /** The bandy season a date falls in, "2025/26" for 1 Aug 2025 – 31 Jul 2026. */
@@ -86,7 +86,7 @@ const TIME_ZONE = "Europe/Stockholm";
 
 /** The rewind's time range in Swedish time, `from` inclusive, `to` exclusive. */
 export const periodRange = ({ sport, period }: RewindId): { from: Date; to: Date } => {
-  if (sport === Sport.FOTBOLL) {
+  if (sport === Sport.FOOTBALL) {
     if (!/^\d{4}$/.test(period)) throw new Error(`Not a football rewind period: ${period}`);
     const year = Number(period);
     return {
@@ -107,7 +107,7 @@ export const periodRange = ({ sport, period }: RewindId): { from: Date; to: Date
 
 /** "2026" for football, "Säsongen 2025/26" for bandy. */
 export const periodLabel = ({ sport, period }: RewindId): string =>
-  sport === Sport.FOTBOLL ? period : `Säsongen ${period.replace("-", "/")}`;
+  sport === Sport.FOOTBALL ? period : `Säsongen ${period.replace("-", "/")}`;
 
 /**
  * The rewinds that exist, and when each opens to users. Football opens once Allsvenskan is over,
@@ -124,7 +124,7 @@ export interface RewindConfig extends RewindId {
 
 export const REWINDS: RewindConfig[] = [
   {
-    sport: Sport.FOTBOLL,
+    sport: Sport.FOOTBALL,
     period: "2026",
     opensAt: new Date("2026-12-01T00:00:00+01:00"),
     champions: {

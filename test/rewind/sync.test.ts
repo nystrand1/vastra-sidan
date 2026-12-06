@@ -75,12 +75,12 @@ describe("linking trips to matches", () => {
     await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 4) });
     await prisma.vastraEvent.update({
       where: { id: event.id },
-      data: { matchLinkedManually: true, sport: "FOTBOLL", siriusMatchId: null }
+      data: { matchLinkedManually: true, sport: "FOOTBALL", siriusMatchId: null }
     });
 
     await linkEventsToMatches(prisma);
 
-    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: null, sport: "FOTBOLL" });
+    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: null, sport: "FOOTBALL" });
   });
 
   it("updates a rescheduled match and unlinks a trip it no longer fits", async () => {
@@ -117,12 +117,12 @@ describe("linking trips to matches", () => {
 
     await linkEventsToMatches(prisma);
 
-    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: match.id, sport: "FOTBOLL" });
+    expect(await eventById(event.id)).toMatchObject({ siriusMatchId: match.id, sport: "FOOTBALL" });
   });
 
   it("prefers the men's team's match when both teams play the opponent", async () => {
     const event = await createEvent({ name: "Hammarby - 26 december", departure });
-    await createSiriusMatch({ homeTeam: "Hammarby", team: "DAM", competition: "Elitettan", kickoff: addHours(departure, 3) });
+    await createSiriusMatch({ homeTeam: "Hammarby", team: "WOMEN", competition: "Elitettan", kickoff: addHours(departure, 3) });
     const men = await createSiriusMatch({ homeTeam: "Hammarby", kickoff: addHours(departure, 6) });
 
     await linkEventsToMatches(prisma);
@@ -157,8 +157,8 @@ describe("matches a source stops listing", () => {
   const input = (externalId: string, overrides: Partial<SiriusMatchInput> = {}): SiriusMatchInput => ({
     source: "THESPORTSDB",
     externalId,
-    sport: "FOTBOLL",
-    team: "HERR",
+    sport: "FOOTBALL",
+    team: "MEN",
     competition: "Allsvenskan",
     competitionType: "LEAGUE",
     season: "2026",
@@ -191,7 +191,7 @@ describe("matches a source stops listing", () => {
       input("league"),
       input("cup", { competition: "Svenska Cupen", competitionType: "CUP", season: "2025-2026" }),
       input("last-year", { season: "2025" }),
-      input("women", { team: "DAM", competition: "Elitettan" }),
+      input("women", { team: "WOMEN", competition: "Elitettan" }),
       input("bandy", { source: "PROFIXIO", sport: "BANDY", competition: "Elitserien", season: "2025/26" })
     ]);
 

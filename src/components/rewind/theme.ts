@@ -20,7 +20,7 @@ export interface RewindTheme {
 }
 
 export const REWIND_THEMES: Record<Sport, RewindTheme> = {
-  [Sport.FOTBOLL]: {
+  [Sport.FOOTBALL]: {
     slug: "fotboll",
     sportName: "Fotboll",
     background: "bg-gradient-to-br from-blue-950 via-blue-800 to-slate-950",

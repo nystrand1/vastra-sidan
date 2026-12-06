@@ -24,7 +24,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * The team the rewind's match stats are about (points, record, wins, win rate, perfect season, the
  * title). Trips to the other team's games still count as trips, and their results are listed apart.
  */
-const STATS_TEAM = SiriusTeam.HERR;
+const STATS_TEAM = SiriusTeam.MEN;
 
 type ResultGroup = Rewind["results"][number];
 const TIME_ZONE = "Europe/Stockholm";
@@ -146,7 +146,7 @@ const resultOf = (match: SiriusMatch): Result | null => {
 };
 
 const POINTS: Record<Sport, Record<Result, number>> = {
-  [Sport.FOTBOLL]: { won: 3, drawn: 1, lost: 0 },
+  [Sport.FOOTBALL]: { won: 3, drawn: 1, lost: 0 },
   [Sport.BANDY]: { won: 2, drawn: 1, lost: 0 }
 };
 

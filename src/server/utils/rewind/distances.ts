@@ -59,4 +59,4 @@ const BANDY: Record<string, Destination> = {
 
 /** Where an away trip goes and how far it is, one way, or null for an opponent not in the table. */
 export const oneWayKm = (sport: Sport, opponentKey: string): Destination | null =>
-  (sport === Sport.FOTBOLL ? FOOTBALL : BANDY)[opponentKey] ?? null;
+  (sport === Sport.FOOTBALL ? FOOTBALL : BANDY)[opponentKey] ?? null;
