@@ -19,6 +19,9 @@ import { sv } from "date-fns/locale/sv";
 
 const apiKey = env.WORDPRESS_API_KEY;
 
+/** A trip as WordPress describes it. The rewind's match link and sport are never part of it. */
+type WordpressEvent = Omit<VastraEvent, "siriusMatchId" | "sport" | "matchLinkedManually">;
+
 export const baseUrl = env.NEXT_PUBLIC_WORDPRESS_URL;
 
 type MembershipPayload = Prisma.MembershipUpsertArgs["create"];
@@ -76,7 +79,7 @@ export const awayGameMapper = ({ awayGameFields, id, status }: AwayGame) => ({
 
 export const awayGameToEvent = (
   awayGame: ReturnType<typeof awayGameMapper>
-): { event: VastraEvent; buses: Bus[] } => {
+): { event: WordpressEvent; buses: Bus[] } => {
   return {
     event: {
       id: awayGame.id.toString(),
@@ -134,7 +137,7 @@ const hasChanged = (existing: object, next: object) =>
 
 /** @returns whether the event is new or changed. */
 export const upsertEvent = async (
-  awayGame: VastraEvent,
+  awayGame: WordpressEvent,
   ctx: inferAsyncReturnType<typeof createTRPCContext>
 ) => {
   const existingEvent = await ctx.prisma.vastraEvent.findUnique({

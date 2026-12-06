@@ -25,6 +25,12 @@ const config = {
     defaultLocale: "sv-SE"
   },
   turbopack: {},
+
+  // Keep `next dev` from writing its own instructions into AGENTS.md
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false
+  },
   images: {
     minimumCacheTTL: 60 * 60 * 24 * 365, // 1 year
     remotePatterns: [
@@ -45,6 +51,10 @@ const config = {
         protocol: "http"
       }
     ]
+  },
+  // The account page moved from /profil to /konto.
+  redirects: async () => {
+    return [{ source: "/profil", destination: "/konto", permanent: true }];
   },
   rewrites: async () => {
     return [

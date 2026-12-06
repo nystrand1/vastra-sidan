@@ -14,7 +14,7 @@ This is the website for **Västra Sidan** (a Swedish football supporters associa
 | Language   | **TypeScript** (strict mode)                                     |
 | API        | **tRPC v11** (React Query integration)                           |
 | Database   | **MySQL** (MariaDB via Docker) with **Prisma ORM**               |
-| Auth       | **NextAuth.js v4** (Credentials provider, JWT sessions)          |
+| Auth       | **Better Auth** (email OTP, passkeys, database sessions)         |
 | CMS        | **WordPress** (headless) via **Apollo GraphQL** client           |
 | Payments   | **Stripe** (checkout + webhooks)                                 |
 | Styling    | **Tailwind CSS** + **shadcn/ui** (New York style, CSS variables) |
@@ -51,10 +51,12 @@ This is the website for **Västra Sidan** (a Swedish football supporters associa
 │   ├── pages/                     # Next.js Pages Router (all site routes)
 │   │   ├── _app.tsx               # App entry point
 │   │   ├── api/
-│   │   │   ├── auth/[...nextauth].ts  # NextAuth API route
+│   │   │   ├── auth/[...all].ts       # Better Auth API route
 │   │   │   └── trpc/[trpc].ts         # tRPC API route
 │   │   ├── admin/                 # Admin panel (events, members)
 │   │   ├── bli-medlem/            # Membership signup
+│   │   ├── loggain.tsx, skapakonto.tsx, konto.tsx   # Account: sign in (email code), sign up, profile (passkeys, delete account)
+│   │   ├── mina-bussresor.tsx, mina-medlemskap.tsx   # Account: the user's bookings and memberships
 │   │   ├── bortaguiden/           # Away game guides (WordPress content)
 │   │   ├── bortaresor/            # Away game trip bookings
 │   │   ├── kronikor/              # Chronicles (WordPress content)
@@ -67,7 +69,7 @@ This is the website for **Västra Sidan** (a Swedish football supporters associa
 │   │   │   ├── root.ts            # tRPC root router
 │   │   │   ├── trpc.ts            # tRPC context, middleware, procedures
 │   │   │   └── routers/           # tRPC routers (admin, member, public, etc.)
-│   │   ├── auth.ts                # NextAuth configuration
+│   │   ├── auth.ts                # Better Auth configuration
 │   │   ├── db.ts                  # Prisma client singleton
 │   │   ├── stripe.ts              # Stripe **client**
 │   │   ├── ses.ts                 # AWS SES email client
@@ -79,11 +81,13 @@ This is the website for **Västra Sidan** (a Swedish football supporters associa
 │   │   └── wordpresstypes/graphql.ts  # Auto-generated GraphQL types
 │   └── utils/                     # Client/shared utilities
 │       ├── api.ts                 # tRPC client setup (createTRPCNext)
+│       ├── authClient.ts          # Better Auth browser client
 │       ├── constants.ts           # Shared constants
 │       ├── createSSRHelper.ts     # SSR helper for tRPC prefetching
 │       ├── featureFlags.ts        # Feature flags from env vars
 │       ├── zodSchemas.ts          # Shared Zod validation schemas
 │       └── stripeHelpers.ts       # Client-side Stripe utilities
+├── scripts/accounts/, scripts/rewind/  # One-off rollout scripts, run with `pnpm script <file>` (tsx)
 ├── codegen.ts                     # GraphQL Codegen configuration
 ├── apollo.config.js               # Apollo client configuration
 ├── components.json                # shadcn/ui configuration
@@ -134,14 +138,24 @@ To regenerate WordPress types after changing `.gql` files:
 pnpm compile
 ```
 
+### Accounts
+
+Login is by email code (Better Auth `emailOTP`); the email also links to `/loggain#email=…&kod=…` (in the fragment, so the code never reaches server logs, analytics or Sentry), which auto-submits only in the browser that asked for the code. Passkeys are added on `/konto` and need a fresh session. Better Auth trusts `BETTER_AUTH_URL`'s origin and `WEBSITE_URL`; the passkey origin and the sign-in link use `BETTER_AUTH_URL`. Codes are limited per email (5 sends, 15 failed sign-ins an hour, in memory; `resetEmailLimits()` runs before each test) on top of the per-IP limit, and are emailed in the background (tests wait with `loginCode(email)` / `settleLoginCodes()` from `test/helpers/auth.ts`). Env vars: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `PASSKEY_RP_ID`. Account routes: `/loggain`, `/skapakonto`, `/konto`, `/mina-bussresor`, `/mina-medlemskap`, `/aret-som-gatt` (the rewind). With `ENABLE_LOGIN` off only admins can sign in: only they are sent codes, and no other user can start a session. Rollout steps: "User accounts rollout" in `deploy/README.md`.
+
 ### Feature Flags
 
 Feature flags are controlled via `NEXT_PUBLIC_*` environment variables and accessed through `src/utils/featureFlags.ts`:
 
 - `ENABLE_MEMBERSHIPS` — Membership signup/management
 - `ENABLE_LOGIN` — User login functionality
+- `ENABLE_ACCOUNT_LINKS` — Whether the nav and confirmation emails point people to sign in/up (defaults on; only `"false"` turns it off). Off with login on, accounts work only for those given `/skapakonto` or `/loggain`
 - `ENABLE_AWAYGAMES` — Away game trip bookings
 - `ENABLE_ANALYTICS` — Google Analytics
+- `ENABLE_REWIND` — "Året som gått", the yearly rewind (needs `ENABLE_LOGIN`; admins see it even when off)
+
+### Rewind ("Året som gått")
+
+A signed-in user's away trips per football year or bandy season (`/aret-som-gatt`). Code in `src/server/utils/rewind/` and `src/components/rewind/`. Sirius results are fetched from TheSportsDB (football) and scraped from Profixio (bandy) into `SiriusMatch` by `cron.syncSiriusMatches`; `SiriusMatch.team` (`MEN`/`WOMEN`, from each competition's config) keeps the women's team apart: its results are their own lists, and the match stats and cards are the men's team's for now. `VastraEvent.siriusMatch`/`sport` link a trip to its match (by opponent `teamKey`, worked out from the team names by `matchOpponent`, and kickoff within 36 h of departure, the men's match first; a trip keeps a match already played; admins fix the rest on `/admin/rewind`, which sets `matchLinkedManually`). A match its source stops listing gets `missingFromSourceSince` instead of being deleted, and is left out of linking and the season's stats. The WordPress event sync never touches these columns. Seasons, Profixio IDs and when each rewind opens (`REWINDS`) live in `src/server/utils/rewind/config.ts`; one-way distances from Uppsala and each city's coordinates (for the map) in `distances.ts`, team abbreviations in `teams.ts`. The cards are match tickets (`Ticket.tsx`, styles and animations in `rewind.module.css`); `RewindDeck` spins the ticket from one card to the next. The ticket is laid out at 340×560 (`TICKET_W`/`TICKET_H`) and scaled to fit the screen, so a card that fits once fits on every phone. The share image is `src/app/api/rewind/share-image/route.tsx` (`next/og`). Tests mock both sources (`test/mocks/theSportsDb.ts`, `test/mocks/profixio.ts`).
 
 ### SSR Data Prefetching
 
@@ -167,7 +181,8 @@ Always use `~/` imports for project files.
 - Prisma 7 connects through the MariaDB driver adapter (`@prisma/adapter-mariadb`) in `src/server/db.ts`
 - Prisma uses `relationMode = "prisma"` (no foreign key constraints at DB level)
 - The client is generated to `src/generated/prisma` (gitignored). Import from `~/generated/prisma/client` in server code, and from `~/generated/prisma/browser` in anything a page or component can import (enums and model types). Importing `client` there pulls server-only code into the browser bundle and breaks `next build`.
-- Key models: `User`, `Member`, `Membership`, `VastraEvent`, `Bus`, `Participant`, `ParticipantTransfer`, `StripePayment`, `StripeRefund`, `FotballGame`, `TicketSalesRecord`
+- Key models: `User`, `Member`, `Membership`, `VastraEvent`, `Bus`, `Participant`, `ParticipantTransfer`, `StripePayment`, `StripeRefund`, `FotballGame`, `TicketSalesRecord`, `SiriusMatch`
+- `User` is Better Auth's table (`name`, `emailVerified`, plus `firstName`, `lastName`, `phone`, `role`), with `Session`, `Account`, `Verification` and `Passkey` beside it. `StripePayment.payerEmail` (event and membership payments) and `StripePayment.membershipId` (membership payments) decide who sees a booking or a family membership. The `userId` columns on `Participant`, `StripePayment` and `StripeRefund` have no relation.
 - After schema changes: `pnpm prisma db push` (dev) or `pnpm prisma migrate dev`
 - Generate client: `pnpm prisma generate` (runs automatically on `postinstall`)
 
@@ -227,6 +242,7 @@ Always use `~/` imports for project files.
 | `pnpm compile`         | Generate GraphQL types from `.gql` files |
 | `pnpm watch`           | Watch mode for GraphQL codegen           |
 | `pnpm dev:email`       | Preview email templates on port 3001     |
+| `pnpm script <file>`   | Run a one-off script (`scripts/accounts/normalise-emails.ts`, `backfill-payer-emails.ts`, `scripts/rewind/backfill-sirius-matches.ts`; see `deploy/README.md`) |
 | `pnpm prisma studio`   | Open Prisma Studio (database GUI)        |
 | `pnpm prisma db push`  | Push schema changes to database          |
 | `pnpm prisma generate` | Regenerate Prisma client                 |

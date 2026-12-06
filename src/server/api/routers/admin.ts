@@ -1,4 +1,4 @@
-import { MembershipType, StripePaymentStatus, type Prisma } from "~/generated/prisma/client";
+import { MembershipType, Sport, StripePaymentStatus, type Prisma } from "~/generated/prisma/client";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, createTRPCRouter } from "~/server/api/trpc";
@@ -20,6 +20,7 @@ import {
   getEventParticipantById
 } from "~/server/utils/admin/getEventParticipantById";
 import { adminEventFormatter, getEvents } from "~/server/utils/admin/getEvents";
+import { getRewindTrips, getSiriusMatchCandidates, linkTrip } from "~/server/utils/admin/rewindTrips";
 import {
   releaseExpiredSeatHolds,
   withFreeSeat
@@ -28,6 +29,7 @@ import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfir
 import { sendMemberConfirmationEmail } from "~/server/utils/email/sendMemberConfirmationEmail";
 import { findOrCreateMember } from "~/server/utils/member/findOrCreateMember";
 import { findOrCreateFamilyMembers, linkFamilyMembers } from "~/server/utils/member/findOrCreateFamilyMembers";
+import { normaliseEmail } from "~/utils/email";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { parseForMembershipType } from "~/server/utils/member/parseForMembershipType";
 import { isMembershipOnSale } from "~/server/utils/membership";
@@ -53,16 +55,6 @@ export type AdminUserProfile = Prisma.UserGetPayload<{
         stripeRefunds: true;
       };
     };
-    memberShips: {
-      select: {
-        type: true;
-        stripePayments: {
-          select: {
-            createdAt: true;
-          };
-        };
-      };
-    };
   };
   where: {
     id: true;
@@ -70,6 +62,20 @@ export type AdminUserProfile = Prisma.UserGetPayload<{
 }>;
 
 export const adminRouter = createTRPCRouter({
+  /** Past trips and how the rewind sees them (match, sport), for fixing unmatched ones. */
+  getRewindTrips: adminProcedure.query(({ ctx }) => getRewindTrips(ctx.prisma)),
+  getSiriusMatchCandidates: adminProcedure
+    .input(z.object({ eventId: z.string() }))
+    .query(({ ctx, input }) => getSiriusMatchCandidates(ctx.prisma, input.eventId)),
+  linkTrip: adminProcedure
+    .input(
+      z.object({
+        eventId: z.string(),
+        siriusMatchId: z.string().nullable(),
+        sport: z.nativeEnum(Sport).nullable()
+      })
+    )
+    .mutation(({ ctx, input }) => linkTrip(ctx.prisma, input)),
   getEvents: adminProcedure.query(async () => {
     const events = await getEvents();
     return events.map(adminEventFormatter);
@@ -246,6 +252,7 @@ export const adminRouter = createTRPCRouter({
               stripePaymentId: `admin-comp-${created.id}`,
               amount: 0,
               status: StripePaymentStatus.SUCCEEDED,
+              payerEmail: normaliseEmail(created.email),
               participants: {
                 connect: [{ id: created.id }]
               }
@@ -341,6 +348,7 @@ export const adminRouter = createTRPCRouter({
             stripePaymentId: `admin-comp-${membershipOwner!.id}`,
             amount: 0,
             status: StripePaymentStatus.SUCCEEDED,
+            membershipId: membership.id,
             members: {
               connect: memberIds.map((id) => ({ id }))
             }

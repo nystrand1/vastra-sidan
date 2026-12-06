@@ -12,20 +12,20 @@ export const env = createEnv({
     DATABASE_URL: z.string().url(),
     ENABLE_AWS_SES_EMAILS: z.literal("true").or(z.literal("false")).default("false").transform((val) => val === "true"),
     NODE_ENV: z.enum(["development", "test", "production"]),
-    NEXTAUTH_SECRET:
+    BETTER_AUTH_SECRET:
       process.env.NODE_ENV === "production"
         ? z.string().min(1)
         : z.string().min(1).optional(),
-    NEXTAUTH_URL: z.preprocess(
-      // This makes Vercel deployments not fail if you don't set NEXTAUTH_URL
-      // Since NextAuth.js automatically uses the VERCEL_URL if present.
-      (str) => process.env.VERCEL_URL ?? str,
-      // VERCEL_URL doesn't include `https` so it cant be validated as a URL
-      process.env.VERCEL ? z.string().min(1) : z.string().url()
-    ),
+    BETTER_AUTH_URL: z.string().url(),
+    // The passkey relying party: the site's domain, e.g. "vastrasidan.se", or "localhost" in dev
+    PASSKEY_RP_ID: z.string().min(1),
     // Add `.min(1) on ID and SECRET if you want to make sure they're not empty
     WORDPRESS_API_KEY: z.string().min(1),
     CRON_KEY: z.string().min(1),
+    /** TheSportsDB API key for the rewind's football results. "123" is the free public key. */
+    THESPORTSDB_API_KEY: z.string().min(1).default("123"),
+    /** Pause between TheSportsDB requests, to stay under the free tier's ~30 a minute. */
+    THESPORTSDB_DELAY_MS: z.coerce.number().int().min(0).default(2100),
     CANCELLATION_URL: z.string().min(1),
     MEMBERSHIP_URL: z.string().min(1),
     API_URL: z.string().min(1),
@@ -38,8 +38,8 @@ export const env = createEnv({
     ),
     USE_DEV_MODE: z.literal("true").or(z.literal("false")).default("false"),
     WEBSITE_URL: z.preprocess(
-      // This makes Vercel deployments not fail if you don't set NEXTAUTH_URL
-      // Since NextAuth.js automatically uses the VERCEL_URL if present.
+      // On Vercel, WEBSITE_URL is always the deployment's own URL (even when set), so each
+      // preview links to itself. Auth uses BETTER_AUTH_URL instead, which is not overridden.
       (str) => process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : str,
       // VERCEL_URL doesn't include `https` so it cant be validated as a URL
       process.env.VERCEL ? z.string().min(1) : z.string().url()
@@ -60,6 +60,9 @@ export const env = createEnv({
     NEXT_PUBLIC_STRIPE_API_KEY: z.string().min(1),
     NEXT_PUBLIC_WEBSITE_URL: z.string().url().default(`https://${process.env.NEXT_PUBLIC_VERCEL_URL || 'localhost:3000'}`),
     NEXT_PUBLIC_ENABLE_ANALYTICS: z.literal("true").or(z.literal("false")).default("false"),
+    NEXT_PUBLIC_ENABLE_REWIND: z.literal("true").or(z.literal("false")).default("false"),
+    // "false" hides the sign-in and sign-up links while /loggain and /skapakonto still work
+    NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: z.literal("true").or(z.literal("false")).default("true"),
   },
 
   /**
@@ -71,11 +74,14 @@ export const env = createEnv({
     AWS_CLIENT_SECRET: process.env.AWS_CLIENT_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
-    NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET,
-    NEXTAUTH_URL: process.env.NEXTAUTH_URL,
+    BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
+    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+    PASSKEY_RP_ID: process.env.PASSKEY_RP_ID,
     WORDPRESS_API_KEY: process.env.WORDPRESS_API_KEY,
     NEXT_PUBLIC_WORDPRESS_URL: process.env.NEXT_PUBLIC_WORDPRESS_URL,
     CRON_KEY: process.env.CRON_KEY,
+    THESPORTSDB_API_KEY: process.env.THESPORTSDB_API_KEY,
+    THESPORTSDB_DELAY_MS: process.env.THESPORTSDB_DELAY_MS,
     CANCELLATION_URL: process.env.CANCELLATION_URL,
     MEMBERSHIP_URL: process.env.MEMBERSHIP_URL,
     API_URL: process.env.API_URL,
@@ -89,6 +95,8 @@ export const env = createEnv({
     NEXT_PUBLIC_ENABLE_LOGIN: process.env.NEXT_PUBLIC_ENABLE_LOGIN,
     NEXT_PUBLIC_ENABLE_AWAYGAMES: process.env.NEXT_PUBLIC_ENABLE_AWAYGAMES,
     NEXT_PUBLIC_ENABLE_ANALYTICS: process.env.NEXT_PUBLIC_ENABLE_ANALYTICS,
+    NEXT_PUBLIC_ENABLE_REWIND: process.env.NEXT_PUBLIC_ENABLE_REWIND,
+    NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS,
     NEXT_PUBLIC_STRIPE_API_KEY: process.env.NEXT_PUBLIC_STRIPE_API_KEY,
     NEXT_PUBLIC_WEBSITE_URL: process.env.NEXT_PUBLIC_WEBSITE_URL,
   },

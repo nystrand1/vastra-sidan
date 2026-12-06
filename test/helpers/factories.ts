@@ -1,12 +1,15 @@
 import {
+  CompetitionType,
+  MatchSource,
   MembershipType,
   Role,
+  Sport,
   StripePaymentStatus,
   type Membership
 } from "~/generated/prisma/client";
-import { addDays, addMonths, subMonths } from "date-fns";
+import { addDays, addMonths, subDays, subMonths } from "date-fns";
+import { type SiriusMatchInput } from "~/server/utils/rewind/sources/types";
 import { type z } from "zod";
-import { sha256 } from "~/server/auth";
 import {
   type adminAddMemberSchema,
   type memberSignupSchema,
@@ -210,21 +213,47 @@ export const fillSeats = async (eventId: string, busId: string, count: number) =
   }
 };
 
-/** A site account that can log in with `password`. */
+/** A site account with a verified email, as signing in with a code creates it. */
 export const createUser = async ({
   role = Role.USER,
-  password = "hemligt-lösenord"
-}: { role?: Role; password?: string } = {}) => {
+  email
+}: { role?: Role; email?: string } = {}) => {
   const n = next();
+  const firstName = "Anna";
+  const lastName = `Användare ${n}`;
   const user = await prisma.user.create({
     data: {
-      email: `user${n}@test.se`,
-      firstName: "Anna",
-      lastName: `Användare ${n}`,
+      email: email ?? `user${n}@test.se`,
+      emailVerified: true,
+      name: `${firstName} ${lastName}`,
+      firstName,
+      lastName,
       phone: "0700000000",
-      password: sha256(password),
       role
     }
   });
-  return { user, password };
+  return { user };
+};
+
+/** A stored Sirius match. Defaults to a finished Allsvenskan away match a week ago. */
+export const createSiriusMatch = (overrides: Partial<SiriusMatchInput> = {}) => {
+  const n = next();
+  return prisma.siriusMatch.create({
+    data: {
+      source: MatchSource.THESPORTSDB,
+      externalId: `match-${n}`,
+      sport: Sport.FOOTBALL,
+      competition: "Allsvenskan",
+      competitionType: CompetitionType.LEAGUE,
+      season: "2026",
+      kickoff: subDays(new Date(), 7),
+      homeTeam: "Kalmar",
+      awayTeam: "Sirius",
+      venue: null,
+      siriusHome: false,
+      siriusGoals: 2,
+      opponentGoals: 1,
+      ...overrides
+    }
+  });
 };
