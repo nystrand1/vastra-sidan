@@ -43,7 +43,7 @@ const MAP_H = 230;
 const PAD = 16;
 const LABEL_H = 13;
 // Bold 11px text, about this wide per character
-const CHAR_W = 6.4;
+const CHAR_W = 6.7;
 
 interface Box {
   x: number;

@@ -20,6 +20,10 @@ export interface RewindCard {
   footnote?: ReactNode;
 }
 
+/** The ticket's size as laid out; the deck scales it to fit the screen */
+export const TICKET_W = 340;
+export const TICKET_H = 560;
+
 export const BLUE = "#1d4ed8";
 export const RED = "#dc2626";
 export const GOLD = "#ca8a04";

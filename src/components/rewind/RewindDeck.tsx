@@ -1,10 +1,34 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
 import { cn } from "~/lib/utils";
 import styles from "./rewind.module.css";
 import { SpinDelay } from "./RewindVisuals";
-import { Ticket, type RewindCard } from "./Ticket";
+import { Ticket, TICKET_H, TICKET_W, type RewindCard } from "./Ticket";
 
 const SPIN_OUT_MS = 700;
+// Small screens get a smaller ticket, but not so small it cannot be read: below this the page scrolls
+const MIN_SCALE = 0.78;
+const MAX_SCALE = 1.1;
+
+/** The scale and top that fit the ticket into its box, re-measured when the screen changes size */
+const useFit = () => {
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, top: 0 });
+  // The deck renders only in the browser, once the rewind has loaded
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      const scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, width / TICKET_W, height / TICKET_H));
+      setFit({ scale, top: Math.max(0, (height - TICKET_H * scale) / 2) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return { box, ...fit };
+};
 
 interface DeckState {
   index: number;
@@ -29,6 +53,8 @@ export const RewindDeck = ({ cards }: { cards: RewindCard[] }) => {
   const [reducedMotion] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+
+  const { box, scale, top } = useFit();
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -88,16 +114,17 @@ export const RewindDeck = ({ cards }: { cards: RewindCard[] }) => {
   const enter = move === 0 ? styles.first : dir > 0 ? styles.inR : styles.inL;
 
   return (
-    <div className="mx-auto w-full max-w-[420px]">
+    // Edge to edge on phones; the stage fills the screen below the site's menu, up to 700px
+    <div className="-mx-4 sm:mx-auto sm:w-full sm:max-w-[420px]">
       <div
-        className={cn(styles.stage, "relative h-[690px] cursor-pointer select-none overflow-hidden rounded-2xl text-white")}
+        className={cn(styles.stage, "relative cursor-pointer select-none overflow-hidden text-white sm:rounded-2xl")}
         onClick={onClick}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
         <div className={cn(styles.stripes, "absolute inset-0")} aria-hidden />
         <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/55 via-zinc-950/20 to-zinc-950/75" aria-hidden />
-        <div className="absolute inset-x-4 top-4 z-10 flex gap-1" aria-hidden>
+        <div className="absolute inset-x-4 top-3 z-10 flex gap-1" aria-hidden>
           {cards.map((card, i) => (
             <div key={card.key} className="h-1 flex-1 overflow-hidden bg-white/30">
               {i < index && <div className="h-1 bg-yellow-400" />}
@@ -105,24 +132,30 @@ export const RewindDeck = ({ cards }: { cards: RewindCard[] }) => {
             </div>
           ))}
         </div>
-        <p className="absolute right-6 top-7 z-10 m-0 text-[13px] font-bold text-white/75" aria-live="polite">
+        <p className="absolute right-5 top-[22px] z-10 m-0 text-[13px] font-bold leading-none text-white/75" aria-live="polite">
           {index + 1} / {cards.length}
         </p>
-        <div className="absolute inset-x-5 top-[52px] h-[560px]">
-          {leaving !== null && cards[leaving] && (
-            <SpinDelay.Provider value={null}>
-              <Ticket
-                key={`out-${move}`}
-                card={cards[leaving]}
-                className={cn(dir > 0 ? styles.outL : styles.outR, styles.leaving, "z-[1]")}
-              />
+        {/* The ticket is laid out at one size and scaled to fit, so it looks the same on every screen */}
+        <div ref={box} className="absolute inset-x-4 bottom-[68px] top-11">
+          <div
+            className={cn(styles.scaler, "absolute left-1/2")}
+            style={{ width: TICKET_W, height: TICKET_H, top, transform: `translateX(-50%) scale(${scale})` }}
+          >
+            {leaving !== null && cards[leaving] && (
+              <SpinDelay.Provider value={null}>
+                <Ticket
+                  key={`out-${move}`}
+                  card={cards[leaving]}
+                  className={cn(dir > 0 ? styles.outL : styles.outR, styles.leaving, "z-[1]")}
+                />
+              </SpinDelay.Provider>
+            )}
+            <SpinDelay.Provider value={spinning ? SPIN_OUT_MS : 0}>
+              <Ticket key={`in-${move}`} card={cards[index]!} className={cn(enter, spinning && styles.spinning, "z-[2]")} />
             </SpinDelay.Provider>
-          )}
-          <SpinDelay.Provider value={spinning ? SPIN_OUT_MS : 0}>
-            <Ticket key={`in-${move}`} card={cards[index]!} className={cn(enter, spinning && styles.spinning, "z-[2]")} />
-          </SpinDelay.Provider>
+          </div>
         </div>
-        <div className="absolute inset-x-5 bottom-4 z-10">
+        <div className="absolute inset-x-4 bottom-3 z-10">
           {cards[index]!.action ??
             (index === 0 && cards.length > 1 && (
               <p className="m-0 py-3 text-center text-sm font-semibold text-white/85">Tryck eller svep för att se ditt år →</p>

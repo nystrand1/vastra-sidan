@@ -42,7 +42,7 @@ export default function RewindPage() {
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="-mb-4 flex flex-col gap-2 sm:mb-0 sm:gap-4">
       <Link href="/aret-som-gatt" className="text-sm text-white/80 hover:text-white">
         ← Året som gått
       </Link>
