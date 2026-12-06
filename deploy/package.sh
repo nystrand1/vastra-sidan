@@ -10,10 +10,13 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 cp -a .next/standalone/. "$STAGE/"
-# The standalone server doesn't include static assets or public/
-mkdir -p "$STAGE/.next"
-cp -a .next/static "$STAGE/.next/static"
-cp -a public "$STAGE/public"
+# The standalone server doesn't include static assets or public/. Copy their
+# contents (dir/.), not the dirs: standalone may already hold public/ with the
+# files the server reads itself (the share image's fonts), and `cp -a public
+# $STAGE/public` would then nest everything in $STAGE/public/public.
+mkdir -p "$STAGE/.next/static" "$STAGE/public"
+cp -a .next/static/. "$STAGE/.next/static/"
+cp -a public/. "$STAGE/public/"
 # Never ship env files; the server reads /srv/vss-event/shared/.env
 rm -f "$STAGE"/.env "$STAGE"/.env.*
 
