@@ -9,6 +9,7 @@ import {
 import { toUTCDate } from "~/server/utils/helpers";
 import { busesWithBookedSeats } from "~/server/utils/busCapacity";
 import { getStartPage } from "~/server/utils/public/getStartPage";
+import { getSeasonOverview } from "~/server/utils/seasonOverview";
 import { getTicketOverview } from "~/server/utils/ticketOverview";
 
 export const publicRouter = createTRPCRouter({
@@ -131,6 +132,9 @@ export const publicRouter = createTRPCRouter({
       }));
     }),
   /** A game's ticket sales against the previous league game and the season average. */
+  getSeasonOverview: publicProcedure
+    .input(z.object({ season: z.number().int() }))
+    .query(({ input, ctx }) => getSeasonOverview(ctx.prisma, input.season)),
   getTicketOverview: publicProcedure
     .input(z.object({ gameId: z.string() }))
     .query(({ input, ctx }) => getTicketOverview(ctx.prisma, input.gameId))

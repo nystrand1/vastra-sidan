@@ -24,7 +24,7 @@ import {
 /** A FotballGame and a synced match are the same game within this of each other, against the same opponent. */
 const SAME_GAME_WITHIN_MS = 36 * HOUR_MS;
 
-interface Game {
+export interface Game {
   id: string;
   date: Date;
   homeTeam: string;
@@ -32,14 +32,14 @@ interface Game {
   location: string;
 }
 
-const opponentOf = (game: Game) =>
+export const opponentOf = (game: Game) =>
   isSirius(game.homeTeam) ? game.awayTeam : game.homeTeam;
 
 /**
  * The competition of each ticket-sales game, from the matches synced for the rewind. Games with
  * no synced match are friendlies.
  */
-const competitions = async (prisma: PrismaClient, games: Game[]) => {
+export const competitions = async (prisma: PrismaClient, games: Game[]) => {
   const matches = await prisma.siriusMatch.findMany({
     where: {
       sport: Sport.FOOTBALL,

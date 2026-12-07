@@ -1,63 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CompetitionType } from "~/generated/prisma/client";
-import { DAY_MS } from "~/utils/ticketSales";
 import { publicCaller } from "../helpers/caller";
-import { prisma } from "../helpers/db";
-import { createSiriusMatch } from "../helpers/factories";
+import { createTicketGame as createGame } from "../helpers/factories";
 
 const at = (iso: string) =>
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
-
-/** A game with a reading every 6 hours from `fromDays` before kickoff up to `untilDays` before. */
-const createGame = async (
-  opponent: string,
-  kickoffIso: string,
-  {
-    fromDays = 14,
-    untilDays = 0.25,
-    sold = (daysLeft: number) => Math.round(1000 + (14 - daysLeft) * 100),
-    competition = CompetitionType.LEAGUE
-  }: {
-    fromDays?: number;
-    untilDays?: number;
-    sold?: (daysLeft: number) => number;
-    competition?: CompetitionType | null;
-  } = {}
-) => {
-  const kickoff = new Date(kickoffIso);
-  const game = await prisma.fotballGame.create({
-    data: {
-      date: kickoff,
-      homeTeam: "IK Sirius",
-      awayTeam: opponent,
-      ticketLink: "",
-      location: "Studenternas"
-    }
-  });
-  const readings = [];
-  for (let d = fromDays; d >= untilDays - 1e-9; d -= 0.25) {
-    readings.push({
-      fotballGameId: game.id,
-      ticketsSold: sold(d),
-      createdAt: new Date(kickoff.getTime() - d * DAY_MS)
-    });
-  }
-  await prisma.ticketSalesRecord.createMany({ data: readings });
-  if (competition) {
-    await createSiriusMatch({
-      homeTeam: "IK Sirius",
-      awayTeam: opponent,
-      siriusHome: true,
-      kickoff,
-      competition:
-        competition === CompetitionType.LEAGUE
-          ? "Allsvenskan"
-          : "Svenska Cupen",
-      competitionType: competition
-    });
-  }
-  return game;
-};
 
 const overview = (gameId: string) =>
   publicCaller().public.getTicketOverview({ gameId });
