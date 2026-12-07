@@ -1,3 +1,4 @@
+import { sv } from "date-fns/locale/sv";
 import { useEffect, useRef, useState } from "react";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 
@@ -13,13 +14,16 @@ interface GameMultiSelectProps {
   selectedIds: string[];
   onToggle: (gameId: string) => void;
   getColor: (gameId: string) => string;
+  /** The button's text while nothing is chosen */
+  label?: string;
 }
 
 export const GameMultiSelect = ({
   games,
   selectedIds,
   onToggle,
-  getColor
+  getColor,
+  label = "Välj matcher att jämföra…"
 }: GameMultiSelectProps) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -35,17 +39,14 @@ export const GameMultiSelect = ({
   }, []);
 
   return (
-    <div ref={ref} className="relative mb-4">
+    <div ref={ref} className="relative w-full md:w-auto">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center justify-between rounded-lg border border-gray-300 bg-slate-800 px-4 py-2 text-left text-slate-50 shadow-sm focus:ring focus:ring-blue-500 focus:ring-opacity-50 md:w-96"
       >
-        <span>
-          {selectedIds.length === 0
-            ? "Välj matcher att jämföra…"
-            : `${selectedIds.length} match${selectedIds.length > 1 ? "er" : ""} valda`}
-        </span>
+        {/* The chosen games show as chips beside it */}
+        <span>{label}</span>
         <svg
           className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
           fill="none"
@@ -101,7 +102,7 @@ export const GameMultiSelect = ({
                 </span>
                 <span className="text-sm text-slate-50">
                   {game.homeTeam} - {game.awayTeam} (
-                  {formatSwedishTime(game.date, "dd MMM yyyy")})
+                  {formatSwedishTime(game.date, "dd MMM yyyy", { locale: sv })})
                 </span>
               </label>
             );

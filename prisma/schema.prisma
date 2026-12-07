@@ -360,4 +360,6 @@ model FotballGame {
   ticketLink         String
   location           String
   ticketSalesRecords TicketSalesRecord[]
+
+  @@unique([homeTeam, awayTeam, date])
 }

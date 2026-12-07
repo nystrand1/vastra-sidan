@@ -1,40 +1,40 @@
+import { sv } from "date-fns/locale/sv";
 import Head from "next/head";
-import { useEffect, useState } from "react";
-import Card from "~/components/atoms/CardLink/CardLink";
-import { SelectField } from "~/components/atoms/SelectField/SelectField";
-import { ComparisonView } from "~/components/common/TicketStatistics/ComparisonView";
-import { DailyChart } from "~/components/common/TicketStatistics/DailyChart";
-import { TotalChart } from "~/components/common/TicketStatistics/TotalChart";
-import { Button } from "~/components/ui/button";
-import { formatSwedishTime } from "~/utils/formatSwedishTime";
+import { useState } from "react";
+import { DailySalesChart } from "~/components/common/TicketStatistics/DailySalesChart";
+import { KpiCards } from "~/components/common/TicketStatistics/KpiCards";
+import { SalesCurveChart } from "~/components/common/TicketStatistics/SalesCurveChart";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { createSSRHelper } from "~/utils/createSSRHelper";
+import { formatSwedishTime } from "~/utils/formatSwedishTime";
 
-type ViewMode = "total" | "daily" | "compare";
-
-const VIEW_MODES: { mode: ViewMode; label: string }[] = [
-  { mode: "total", label: "Total" },
-  { mode: "daily", label: "Per dag" },
-  { mode: "compare", label: "Jämför matcher" }
-];
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const StatisticsPage = () => {
   const { data: homeGames } = api.public.getHomeGames.useQuery();
-  const [selectedGame, setSelectedGame] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("total");
+  const [pickedGame, setPickedGame] = useState<string | null>(null);
+  // The latest game until the visitor picks one
+  const selectedGame = pickedGame ?? homeGames?.[0]?.id ?? null;
 
-  const { data: ticketSales } = api.public.getTicketStatistics.useQuery(
+  const { data: overview, isFetching } = api.public.getTicketOverview.useQuery(
     { gameId: selectedGame as string },
-    { enabled: !!selectedGame && viewMode !== "compare" }
+    // Keep showing the last game while the next one loads
+    { enabled: !!selectedGame, placeholderData: (previous) => previous }
   );
 
-  useEffect(() => {
-    if (homeGames && homeGames[0]) {
-      setSelectedGame(homeGames[0].id);
-    }
-  }, [homeGames]);
-
   if (!homeGames) return null;
+
+  const game = overview?.game;
+  const kicker = game
+    ? [
+        game.upcoming ? "Nästa hemmamatch" : "Hemmamatch",
+        game.competition,
+        game.location
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "Biljettstatistik";
 
   return (
     <>
@@ -46,51 +46,68 @@ export const StatisticsPage = () => {
           content="Västra Sidan | Biljettstatistik"
         />
       </Head>
-      <div className="flex flex-col items-center justify-center gap-12">
-        <h1 className="text-[2.3rem] font-extrabold text-white md:text-[4rem] lg:text-[5rem]">
-          Biljettstatistik
-        </h1>
-        <Card
-          title="Biljettstatistik"
-          className="w-full space-y-0 !overflow-visible"
-        >
-          <div className="mb-4 flex gap-2">
-            {VIEW_MODES.map(({ mode, label }) => (
-              <Button
-                key={mode}
-                variant={viewMode === mode ? "default" : "outline"}
-                size="sm"
-                className="w-auto"
-                onClick={() => setViewMode(mode)}
-              >
-                {label}
-              </Button>
-            ))}
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-6xl flex-col gap-6 text-slate-50",
+          isFetching && "opacity-80"
+        )}
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <p className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+              {kicker}
+            </p>
+            <h1 className="text-3xl font-extrabold leading-tight md:text-5xl">
+              {game
+                ? `${game.homeTeam} – ${game.awayTeam}`
+                : "Biljettstatistik"}
+            </h1>
+            {game && (
+              <p className="text-slate-300">
+                {capitalize(
+                  formatSwedishTime(game.kickoff, "EEEE d MMMM yyyy, HH:mm", {
+                    locale: sv
+                  })
+                )}
+                {game.upcoming &&
+                  overview.updatedAt &&
+                  ` · Senast uppdaterad ${formatSwedishTime(overview.updatedAt, "d MMM HH:mm", { locale: sv })}`}
+              </p>
+            )}
           </div>
+          <label className="flex w-full flex-col gap-1.5 text-sm text-slate-400 sm:w-auto">
+            Byt match
+            <select
+              value={selectedGame ?? ""}
+              onChange={(e) => setPickedGame(e.target.value)}
+              className="h-11 w-full rounded-lg border border-slate-600 bg-slate-800 px-3 text-base text-slate-50 sm:min-w-80"
+            >
+              {homeGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.homeTeam} – {g.awayTeam} ·{" "}
+                  {formatSwedishTime(g.date, "d MMM yyyy", { locale: sv })}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
-          {viewMode !== "compare" && (
-            <SelectField
-              label="Välj match"
-              name="game"
-              className="w-full md:w-96"
-              options={homeGames.map((x) => ({
-                label: `${x.homeTeam} - ${x.awayTeam} ${formatSwedishTime(x.date, "yyyy-MM-dd HH:mm")}`,
-                value: x.id
-              }))}
-              onChange={(e) => setSelectedGame(e.target.value)}
+        {overview && overview.sold !== null && (
+          <>
+            <KpiCards overview={overview} />
+            <SalesCurveChart
+              key={overview.game.id}
+              overview={overview}
+              homeGames={homeGames}
             />
-          )}
-
-          {viewMode === "total" && ticketSales && (
-            <TotalChart data={ticketSales} />
-          )}
-
-          {viewMode === "daily" && ticketSales && (
-            <DailyChart data={ticketSales} />
-          )}
-
-          {viewMode === "compare" && <ComparisonView homeGames={homeGames} />}
-        </Card>
+            <DailySalesChart overview={overview} />
+          </>
+        )}
+        {overview?.sold === null && (
+          <p className="rounded-xl border border-slate-700 bg-slate-800 p-6 text-slate-300">
+            Ingen biljettdata för den här matchen ännu.
+          </p>
+        )}
       </div>
     </>
   );
@@ -106,7 +123,7 @@ export const getStaticProps = async () => {
   // Only the game shown first (the latest); others load when picked
   const latestGame = homeGames[0];
   if (latestGame) {
-    await ssg.public.getTicketStatistics.prefetch({ gameId: latestGame.id });
+    await ssg.public.getTicketOverview.prefetch({ gameId: latestGame.id });
   }
   return {
     props: {
