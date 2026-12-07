@@ -11,6 +11,7 @@ import {
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { api } from "~/utils/api";
 import { GameMultiSelect } from "./GameMultiSelect";
+import { salesByDaysBeforeMatch } from "./ticketData";
 
 const CHART_COLORS = [
   "#3b82f6",
@@ -83,17 +84,10 @@ export const ComparisonView = ({ homeGames }: ComparisonViewProps) => {
       const labels: { label: string; gameId: string }[] = [];
 
       for (const { gameId, game, data } of gamesData) {
-        const label = `${game.homeTeam} - ${game.awayTeam} (${formatSwedishTime(game.date, "dd MMM")})`;
+        const label = `${game.homeTeam} - ${game.awayTeam} (${formatSwedishTime(game.date, "d MMM yyyy")})`;
         labels.push({ label, gameId });
-        const dayMap = new Map<number, number>();
-
-        for (const record of data) {
-          const daysBeforeMatch = Math.round(
-            (game.date - record.createdAt) / (1000 * 60 * 60 * 24)
-          );
-          dayMap.set(daysBeforeMatch, record.ticketsSold);
-          allDaysSet.add(daysBeforeMatch);
-        }
+        const dayMap = salesByDaysBeforeMatch(data, game.date);
+        for (const day of dayMap.keys()) allDaysSet.add(day);
 
         gamesByDay[label] = dayMap;
       }

@@ -1,14 +1,12 @@
-import { captureMessage } from "@sentry/nextjs";
-import { isBefore, subDays, subMilliseconds } from "date-fns";
-import { getTimezoneOffset } from "date-fns-tz";
+import { isBefore, subDays } from "date-fns";
 import { createTRPCRouter, cronProcedure } from "~/server/api/trpc";
 import { releaseExpiredSeatHolds } from "~/server/utils/busCapacity";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { syncSiriusMatches } from "~/server/utils/rewind/syncMatches";
+import { syncTicketSales } from "~/server/utils/ticketSales";
 import {
   awayGameMapper,
   awayGameToEvent,
-  makeRequest,
   upsertBus,
   upsertEvent,
   upsertMembership,
@@ -18,30 +16,6 @@ import {
   GetAwayGamesDocument,
   GetMembershipsDocument
 } from "~/types/wordpresstypes/graphql";
-
-interface SiriusGame {
-  place: string;
-  start: number;
-  home: {
-    name: string;
-    logo: string;
-    score: string;
-  };
-  away: {
-    name: string;
-    logo: string;
-    score: string;
-  };
-  tickets: {
-    availible: number; // API has a typo in the response
-    link: string;
-  };
-}
-
-interface MatchInfoResponse {
-  next: SiriusGame;
-  nextHome: SiriusGame;
-}
 
 export const cronRouter = createTRPCRouter({
   releaseExpiredSeatHolds: cronProcedure.mutation(async ({ ctx }) => {
@@ -115,86 +89,10 @@ export const cronRouter = createTRPCRouter({
     console.info("Synced Sirius matches", JSON.stringify(result));
     return result;
   }),
+  /** Every 15 minutes: tickets sold for the next home game, as siriusfotboll.se shows it. */
   syncTicketSales: cronProcedure.mutation(async ({ ctx }) => {
-    console.info("Syncing ticket sales");
-    const site = await fetch("https://www.siriusfotboll.se");
-    const siteHtml = await site.text();
-    const securityToken = siteHtml.match(/data-nonce="(.*)"/)?.[1];
-
-    if (!securityToken) {
-      console.error("Could not find security token");
-      captureMessage("Could not find security token");
-      return;
-    }
-
-    const res = await makeRequest<MatchInfoResponse>(
-      `https://www.siriusfotboll.se/ajax/matchinfo/?security=${securityToken}`,
-      "GET"
-    );
-
-    const { next, nextHome } = res;
-
-    if (!next || !nextHome) {
-      return;
-    }
-
-    // Sirius API gives us a timezoned date instead of UTC, so we need to subtract
-    // the difference before storing the date in DB
-    const dateInMilliseconds = new Date(nextHome.start * 1000);
-    const diffInMilliseconds = getTimezoneOffset(
-      "Europe/Stockholm",
-      dateInMilliseconds
-    );
-
-    const utcDate = subMilliseconds(dateInMilliseconds, diffInMilliseconds);
-
-    const existingGame = await ctx.prisma.fotballGame.findFirst({
-      where: {
-        date: utcDate
-      }
-    });
-
-    if (!existingGame) {
-      // Create game if it doesn't exist
-      const game = await ctx.prisma.fotballGame.create({
-        data: {
-          date: utcDate,
-          homeTeam: nextHome.home.name,
-          awayTeam: nextHome.away.name,
-          ticketLink: nextHome.tickets.link,
-          location: nextHome.place
-        }
-      });
-
-      // Create ticket sale
-      await ctx.prisma.ticketSalesRecord.create({
-        data: {
-          ticketsSold: nextHome.tickets.availible,
-          fotballGameId: game.id
-        }
-      });
-      return "ok";
-    }
-
-    // const latestTicketSale = await ctx.prisma.ticketSalesRecord.findFirst({
-    //   where: {
-    //     fotballGameId: existingGame.id,
-    //   },
-    //   orderBy: {
-    //     createdAt: 'desc',
-    //   }
-    // });
-    // // Don't update if the sales number is the same or lower
-    // if (latestTicketSale && latestTicketSale?.ticketsSold >= nextHome.tickets.availible) {
-    //   return "ok";
-    // }
-    await ctx.prisma.ticketSalesRecord.create({
-      data: {
-        ticketsSold: nextHome.tickets.availible,
-        fotballGameId: existingGame.id
-      }
-    });
-
-    return "ok";
+    const result = await syncTicketSales(ctx.prisma);
+    console.info("Synced ticket sales:", result);
+    return result;
   })
 });

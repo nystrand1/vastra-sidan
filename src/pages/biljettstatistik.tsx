@@ -1,5 +1,5 @@
 import Head from "next/head";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Card from "~/components/atoms/CardLink/CardLink";
 import { SelectField } from "~/components/atoms/SelectField/SelectField";
 import { ComparisonView } from "~/components/common/TicketStatistics/ComparisonView";
@@ -20,19 +20,15 @@ const VIEW_MODES: { mode: ViewMode; label: string }[] = [
 
 export const StatisticsPage = () => {
   const { data: homeGames } = api.public.getHomeGames.useQuery();
-  const [selectedGame, setSelectedGame] = useState<string | null>(null);
+  const [pickedGame, setPickedGame] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("total");
+  // The latest game until the visitor picks one
+  const selectedGame = pickedGame ?? homeGames?.[0]?.id ?? null;
 
   const { data: ticketSales } = api.public.getTicketStatistics.useQuery(
     { gameId: selectedGame as string },
     { enabled: !!selectedGame && viewMode !== "compare" }
   );
-
-  useEffect(() => {
-    if (homeGames && homeGames[0]) {
-      setSelectedGame(homeGames[0].id);
-    }
-  }, [homeGames]);
 
   if (!homeGames) return null;
 
@@ -73,11 +69,12 @@ export const StatisticsPage = () => {
               label="Välj match"
               name="game"
               className="w-full md:w-96"
+              value={selectedGame ?? ""}
               options={homeGames.map((x) => ({
                 label: `${x.homeTeam} - ${x.awayTeam} ${formatSwedishTime(x.date, "yyyy-MM-dd HH:mm")}`,
                 value: x.id
               }))}
-              onChange={(e) => setSelectedGame(e.target.value)}
+              onChange={(e) => setPickedGame(e.target.value)}
             />
           )}
 

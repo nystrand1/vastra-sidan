@@ -26,6 +26,9 @@ export const TotalChart = ({ data }: TotalChartProps) => {
       <LineChart data={chartData}>
         <XAxis
           dataKey="createdAt"
+          type="number"
+          scale="time"
+          domain={["dataMin", "dataMax"]}
           tickFormatter={(value) =>
             formatSwedishTime(value as number, "dd MMM")
           }
@@ -39,7 +42,7 @@ export const TotalChart = ({ data }: TotalChartProps) => {
           }
         />
         <Line
-          dot={{ display: "none" }}
+          dot={false}
           type="monotone"
           dataKey="Sålda biljetter"
           stroke="#3b82f6"
