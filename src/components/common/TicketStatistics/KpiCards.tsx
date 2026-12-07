@@ -4,7 +4,7 @@ import { formatDaysLeft, formatNumber, formatSigned } from "./format";
 
 type Overview = NonNullable<RouterOutputs["public"]["getTicketOverview"]>;
 
-const Kpi = ({
+export const Kpi = ({
   label,
   value,
   note,

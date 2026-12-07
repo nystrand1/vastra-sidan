@@ -8,6 +8,7 @@ import {
   type Membership
 } from "~/generated/prisma/client";
 import { addDays, addMonths, subDays, subMonths } from "date-fns";
+import { DAY_MS } from "~/utils/ticketSales";
 import { type SiriusMatchInput } from "~/server/utils/rewind/sources/types";
 import { type z } from "zod";
 import {
@@ -71,15 +72,22 @@ export const createExpiredSeason = () =>
 export const endSeason = async ({ family }: { family: Membership }) => {
   await prisma.membership.updateMany({
     where: { wordpressId: family.wordpressId },
-    data: { startDate: subMonths(new Date(), 14), endDate: subMonths(new Date(), 2) }
+    data: {
+      startDate: subMonths(new Date(), 14),
+      endDate: subMonths(new Date(), 2)
+    }
   });
 };
 
 type MemberSignupInput = z.infer<typeof memberSignupSchema>;
 type AdminAddMemberInput = z.infer<typeof adminAddMemberSchema>;
-type AdditionalMember = NonNullable<MemberSignupInput["additionalMembers"]>[number];
+type AdditionalMember = NonNullable<
+  MemberSignupInput["additionalMembers"]
+>[number];
 
-export const familyMember = (overrides: Partial<AdditionalMember> = {}): AdditionalMember => {
+export const familyMember = (
+  overrides: Partial<AdditionalMember> = {}
+): AdditionalMember => {
   const n = next();
   return {
     firstName: `Barn${n}`,
@@ -109,7 +117,8 @@ export const adminAddMemberInput = (
   membership: Membership,
   overrides: Partial<AdminAddMemberInput> = {}
 ): AdminAddMemberInput => {
-  const { acceptedTerms: _acceptedTerms, ...input } = memberSignupInput(membership);
+  const { acceptedTerms: _acceptedTerms, ...input } =
+    memberSignupInput(membership);
   return { ...input, ...overrides };
 };
 
@@ -118,7 +127,12 @@ export const createEvent = async ({
   description = "Avgång från Studenternas",
   departure = addDays(new Date(), 7),
   buses = [{ name: "Buss 1", seats: 50 }],
-  prices = { defaultPrice: 400, memberPrice: 300, youthPrice: 200, youthMemberPrice: 100 },
+  prices = {
+    defaultPrice: 400,
+    memberPrice: 300,
+    youthPrice: 200,
+    youthMemberPrice: 100
+  },
   active = true,
   refundable = true
 }: {
@@ -126,7 +140,12 @@ export const createEvent = async ({
   description?: string;
   departure?: Date;
   buses?: { name: string; seats: number }[];
-  prices?: { defaultPrice: number; memberPrice: number; youthPrice: number; youthMemberPrice: number };
+  prices?: {
+    defaultPrice: number;
+    memberPrice: number;
+    youthPrice: number;
+    youthMemberPrice: number;
+  };
   active?: boolean;
   refundable?: boolean;
 } = {}) => {
@@ -141,7 +160,10 @@ export const createEvent = async ({
       refundable,
       ...prices,
       buses: {
-        create: buses.map((bus, i) => ({ id: `event-${n}-bus-${i + 1}`, ...bus }))
+        create: buses.map((bus, i) => ({
+          id: `event-${n}-bus-${i + 1}`,
+          ...bus
+        }))
       }
     },
     include: { buses: { orderBy: { name: "asc" } } }
@@ -198,7 +220,9 @@ export const createParticipant = async ({
         stripePaymentId: `pi_seed_${n}`,
         amount: 40000,
         status:
-          payment === "paid" ? StripePaymentStatus.SUCCEEDED : StripePaymentStatus.CREATED,
+          payment === "paid"
+            ? StripePaymentStatus.SUCCEEDED
+            : StripePaymentStatus.CREATED,
         participants: { connect: { id: participant.id } }
       }
     });
@@ -207,7 +231,11 @@ export const createParticipant = async ({
 };
 
 /** Fills `count` seats on a bus with paid passengers. */
-export const fillSeats = async (eventId: string, busId: string, count: number) => {
+export const fillSeats = async (
+  eventId: string,
+  busId: string,
+  count: number
+) => {
   for (let i = 0; i < count; i++) {
     await createParticipant({ eventId, busId });
   }
@@ -236,7 +264,9 @@ export const createUser = async ({
 };
 
 /** A stored Sirius match. Defaults to a finished Allsvenskan away match a week ago. */
-export const createSiriusMatch = (overrides: Partial<SiriusMatchInput> = {}) => {
+export const createSiriusMatch = (
+  overrides: Partial<SiriusMatchInput> = {}
+) => {
   const n = next();
   return prisma.siriusMatch.create({
     data: {
@@ -256,4 +286,55 @@ export const createSiriusMatch = (overrides: Partial<SiriusMatchInput> = {}) => 
       ...overrides
     }
   });
+};
+
+/** A game with a reading every 6 hours from `fromDays` before kickoff up to `untilDays` before. */
+export const createTicketGame = async (
+  opponent: string,
+  kickoffIso: string,
+  {
+    fromDays = 14,
+    untilDays = 0.25,
+    sold = (daysLeft: number) => Math.round(1000 + (14 - daysLeft) * 100),
+    competition = CompetitionType.LEAGUE
+  }: {
+    fromDays?: number;
+    untilDays?: number;
+    sold?: (daysLeft: number) => number;
+    competition?: CompetitionType | null;
+  } = {}
+) => {
+  const kickoff = new Date(kickoffIso);
+  const game = await prisma.fotballGame.create({
+    data: {
+      date: kickoff,
+      homeTeam: "IK Sirius",
+      awayTeam: opponent,
+      ticketLink: "",
+      location: "Studenternas"
+    }
+  });
+  const readings = [];
+  for (let d = fromDays; d >= untilDays - 1e-9; d -= 0.25) {
+    readings.push({
+      fotballGameId: game.id,
+      ticketsSold: sold(d),
+      createdAt: new Date(kickoff.getTime() - d * DAY_MS)
+    });
+  }
+  await prisma.ticketSalesRecord.createMany({ data: readings });
+  if (competition) {
+    await createSiriusMatch({
+      homeTeam: "IK Sirius",
+      awayTeam: opponent,
+      siriusHome: true,
+      kickoff,
+      competition:
+        competition === CompetitionType.LEAGUE
+          ? "Allsvenskan"
+          : "Svenska Cupen",
+      competitionType: competition
+    });
+  }
+  return game;
 };
