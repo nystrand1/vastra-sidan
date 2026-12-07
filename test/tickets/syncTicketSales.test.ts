@@ -11,9 +11,13 @@ import {
   type SiriusGameJson
 } from "../mocks/siriusfotboll";
 
-const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
+const at = (iso: string) =>
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
 
-const sync = async (nextHome: SiriusGameJson, next: SiriusGameJson | null = nextHome) => {
+const sync = async (
+  nextHome: SiriusGameJson,
+  next: SiriusGameJson | null = nextHome
+) => {
   const sirius = siriusHandlers({ matchinfo: { next, nextHome } });
   server.use(...sirius.handlers);
   const result = await cronCaller().cron.syncTicketSales();
@@ -21,7 +25,10 @@ const sync = async (nextHome: SiriusGameJson, next: SiriusGameJson | null = next
 };
 
 const games = () =>
-  prisma.fotballGame.findMany({ include: { ticketSalesRecords: true }, orderBy: { date: "asc" } });
+  prisma.fotballGame.findMany({
+    include: { ticketSalesRecords: true },
+    orderBy: { date: "asc" }
+  });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -31,7 +38,11 @@ describe("syncing ticket sales from siriusfotboll.se", () => {
   it("creates the next home game at its UTC kickoff, with the number sold", async () => {
     at("2027-04-01T10:00:00Z");
 
-    await sync(siriusGame({ tickets: { availible: 1200, link: "https://siriusfotboll.ebiljett.nu/" } }));
+    await sync(
+      siriusGame({
+        tickets: { availible: 1200, link: "https://siriusfotboll.ebiljett.nu/" }
+      })
+    );
 
     const [game, ...rest] = await games();
     expect(rest).toEqual([]);
@@ -54,7 +65,9 @@ describe("syncing ticket sales from siriusfotboll.se", () => {
 
     const [game, ...rest] = await games();
     expect(rest).toEqual([]);
-    expect(game!.ticketSalesRecords.map((r) => r.ticketsSold).sort()).toEqual([1200, 1200, 1350]);
+    expect(game!.ticketSalesRecords.map((r) => r.ticketsSold).sort()).toEqual([
+      1200, 1200, 1350
+    ]);
   });
 
   it("does not send our WordPress API key to Sirius", async () => {
@@ -132,7 +145,10 @@ describe("syncing ticket sales from siriusfotboll.se", () => {
   });
 
   it("does nothing, and reports nothing, off-season when Sirius shows no match widget", async () => {
-    const sirius = siriusHandlers({ homepage: homepageWithoutWidget, matchinfo: {} });
+    const sirius = siriusHandlers({
+      homepage: homepageWithoutWidget,
+      matchinfo: {}
+    });
     server.use(...sirius.handlers);
 
     await cronCaller().cron.syncTicketSales();
@@ -153,7 +169,9 @@ describe("syncing ticket sales from siriusfotboll.se", () => {
   });
 
   it("does nothing when Sirius has no next home game", async () => {
-    const sirius = siriusHandlers({ matchinfo: { next: null, nextHome: null } });
+    const sirius = siriusHandlers({
+      matchinfo: { next: null, nextHome: null }
+    });
     server.use(...sirius.handlers);
 
     await cronCaller().cron.syncTicketSales();
