@@ -89,7 +89,7 @@ This is the website for **Västra Sidan** (a Swedish football supporters associa
 │       └── stripeHelpers.ts       # Client-side Stripe utilities
 ├── scripts/accounts/, scripts/rewind/  # One-off rollout scripts, run with `pnpm script <file>` (tsx)
 ├── scripts/push/                  # Push notification icon generation
-├── deploy/wordpress/              # WordPress must-use plugin that calls the app on post publish (vss-push.php)
+├── deploy/wordpress/              # WordPress must-use plugin that calls the app on post and membership publish (vss-push.php)
 ├── codegen.ts                     # GraphQL Codegen configuration
 ├── apollo.config.js               # Apollo client configuration
 ├── components.json                # shadcn/ui configuration
@@ -165,6 +165,7 @@ Triggers and once-keys:
 - New trip (`new-trip:<eventId>`) and extra bus (`extra-bus:<busId>`, not within an hour of the announcement): after `cron.syncEvents`, by comparing trips before and after the sync (`tripAnnouncements.ts`).
 - Few seats left (`few-seats:<eventId>:<number of buses>`) and cancellation reminder (`cancel-reminder:<eventId>`): `cron.sendTripNotifications` every 10 minutes, none at night in Stockholm (`tripReminders.ts`).
 - News and chronicles (`post:<WordPress post ID>`): WordPress calls `cron.notifyWordpressPost` on publish; it sends only if the post's ACF field "Skicka notis" (`sendNotification` in WPGraphQL; empty means off) is ticked and the post is under a day old.
+- New membership (`new-membership:<wordpressId>`, the WPGraphQL ID the three rows share; topic `announcements`, links to `/bli-medlem`): after `cron.syncMemberships`, which WordPress calls when a membership is published, for each `wordpressId` the sync added (`membershipAnnouncements.ts`). Not on the first sync into an empty table, not for a membership that has already ended, and not with `ENABLE_MEMBERSHIPS` off.
 
 WordPress side: the must-use plugin `deploy/wordpress/vss-push.php` (hooks only; active when `wp-config.php` defines `VSS_PUSH_ENABLED`, `VSS_APP_URL`, `VSS_CRON_KEY`). The ACF field is added in ACF itself, not in code. Rollout steps: "Push notifications rollout" in `deploy/README.md`. Tests mock the push service (`test/mocks/pushService.ts`) and wait for background sends with `settlePushes()` from `test/helpers/push.ts`.
 
