@@ -47,11 +47,13 @@ self.addEventListener("notificationclick", (event) => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
       if (open) {
-        await open.focus();
-        if ("navigate" in open) {
+        try {
+          await open.focus();
           await open.navigate(url);
+          return;
+        } catch {
+          // navigate() rejects for pages this worker doesn't control: open the page instead.
         }
-        return;
       }
       await self.clients.openWindow(url);
     })()
