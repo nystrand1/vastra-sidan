@@ -33,7 +33,8 @@ if (defined('VSS_PUSH_ENABLED') && VSS_PUSH_ENABLED) {
             . '?cron-key=' . rawurlencode(VSS_CRON_KEY);
         wp_remote_post($url, array(
             'blocking' => false,
-            'timeout'  => 5,
+            // WordPress's cURL transport waits for the response even when non-blocking, so keep it short (as spawn_cron does); the app carries on after we disconnect
+            'timeout'  => 1,
             'headers'  => array('content-type' => 'application/json'),
             'body'     => wp_json_encode(array('json' => $input)),
         ));

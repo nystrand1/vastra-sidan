@@ -34,6 +34,7 @@ export const deliver = async (
         TTL: options.ttl,
         urgency: options.urgency,
         topic: options.topic,
+        timeout: 10_000,
         vapidDetails: {
           subject: env.VAPID_SUBJECT,
           publicKey: env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,

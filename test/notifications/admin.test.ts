@@ -1,7 +1,8 @@
 import { addHours } from "date-fns";
 import { describe, expect, it } from "vitest";
 import { Role } from "~/generated/prisma/client";
-import { adminCaller, userCaller } from "../helpers/caller";
+import { env } from "~/env.mjs";
+import { adminCaller, publicCaller, userCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
 import {
   createEvent,
@@ -205,5 +206,35 @@ describe("admin push procedures", () => {
       "Meddelande 0"
     ]);
     expect(second.nextCursor).toBeNull();
+  });
+
+  it("history leaves out visitors' device tests but keeps an admin's own", async () => {
+    const { user: admin } = await createUser({ role: Role.ADMIN });
+    const base = { kind: "TEST" as const, title: "T", body: "x", audience: "Test" };
+    await prisma.pushMessage.create({ data: { ...base, title: "Besökare" } });
+    await prisma.pushMessage.create({
+      data: { ...base, title: "Admin", sentByUserId: admin.id }
+    });
+
+    const { items } = await adminCaller().notifications.admin.history({});
+
+    expect(items.map((m) => m.title)).toEqual(["Admin"]);
+  });
+
+  it("says push isn't set up when the private key is missing", async () => {
+    const key = env.VAPID_PRIVATE_KEY;
+    const admin = adminCaller();
+    const device = await createPushDevice();
+    (env as { VAPID_PRIVATE_KEY?: string }).VAPID_PRIVATE_KEY = undefined;
+    try {
+      await expect(
+        publicCaller().notifications.sendTest({ endpoint: device.endpoint })
+      ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+      await expect(admin.notifications.admin.send(compose)).rejects.toMatchObject({
+        code: "PRECONDITION_FAILED"
+      });
+    } finally {
+      (env as { VAPID_PRIVATE_KEY?: string }).VAPID_PRIVATE_KEY = key;
+    }
   });
 });

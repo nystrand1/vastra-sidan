@@ -55,6 +55,21 @@ describe("few seats left", () => {
     expect(await run()).toEqual({ fewSeats: 0, cancelReminders: 0 });
   });
 
+  it("doesn't warn about a small trip before anyone has booked", async () => {
+    at(DAYTIME);
+    await createPushDevice();
+    const event = await createEvent({
+      departure: addHours(DAYTIME, 100),
+      buses: [{ name: "Buss 1", seats: 8 }]
+    });
+
+    expect(await run()).toEqual({ fewSeats: 0, cancelReminders: 0 });
+
+    await fillSeats(event.id, event.buses[0]!.id, 1);
+    expect(await run()).toEqual({ fewSeats: 1, cancelReminders: 0 });
+    expect(await messages("FEW_SEATS")).toMatchObject([{ body: "Bara 7 platser kvar!" }]);
+  });
+
   it("stays quiet at 11 free seats and when the trip is full", async () => {
     at(DAYTIME);
     await createPushDevice();

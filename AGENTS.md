@@ -88,6 +88,8 @@ This is the website for **Västra Sidan** (a Swedish football supporters associa
 │       ├── zodSchemas.ts          # Shared Zod validation schemas
 │       └── stripeHelpers.ts       # Client-side Stripe utilities
 ├── scripts/accounts/, scripts/rewind/  # One-off rollout scripts, run with `pnpm script <file>` (tsx)
+├── scripts/push/                  # Push notification icon generation
+├── deploy/wordpress/              # WordPress must-use plugin that calls the app on post publish (vss-push.php)
 ├── codegen.ts                     # GraphQL Codegen configuration
 ├── apollo.config.js               # Apollo client configuration
 ├── components.json                # shadcn/ui configuration
@@ -153,7 +155,7 @@ Feature flags are controlled via `NEXT_PUBLIC_*` environment variables and acces
 - `ENABLE_AWAYGAMES` — Away game trip bookings
 - `ENABLE_ANALYTICS` — Google Analytics
 - `ENABLE_REWIND` — "Året som gått", the yearly rewind (needs `ENABLE_LOGIN`; admins see it even when off)
-- `ENABLE_NOTIFICATIONS` — Web push notifications (`/notiser`, the nav link, the post-booking prompt; admins see `/notiser` even when off)
+- `ENABLE_NOTIFICATIONS` — Web push notifications (`/notiser`, the nav link, the banners, the post-booking prompt; admins see `/notiser` even when off)
 
 ### Push notifications
 

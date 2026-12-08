@@ -8,16 +8,20 @@ import { currentSubscription, pushSupport, subscribeThisDevice, toDeviceInput, t
 
 const GENERIC_ERROR = "Något gick fel!";
 
+type PushStatus = {
+  support: PushSupport | "loading";
+  permission: NotificationPermission | null;
+  subscribed: boolean;
+};
+
+const LOADING: PushStatus = { support: "loading", permission: null, subscribed: false };
+
 /**
  * Whether this device can and does get notifications, read from the browser only (no server call, no toasts),
  * for places that show on many pages. Does nothing and stays "loading" while `enabled` is false.
  */
 export const usePushStatus = (enabled: boolean) => {
-  const [status, setStatus] = useState<{
-    support: PushSupport | "loading";
-    permission: NotificationPermission | null;
-    subscribed: boolean;
-  }>({ support: "loading", permission: null, subscribed: false });
+  const [status, setStatus] = useState<PushStatus>(LOADING);
 
   useEffect(() => {
     if (!enabled) return;
@@ -39,6 +43,8 @@ export const usePushStatus = (enabled: boolean) => {
     void load();
     return () => {
       cancelled = true;
+      // Back to loading, so a re-enabled banner never shows what was read last time
+      setStatus(LOADING);
     };
   }, [enabled]);
 

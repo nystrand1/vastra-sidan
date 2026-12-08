@@ -55,7 +55,7 @@ a value: edit it on GitHub and re-run the workflow.
 | `DATABASE_URL`          | `mysql://vss:…@127.0.0.1:3306/vss_prod`. The build reaches it through an SSH tunnel |
 | `BETTER_AUTH_SECRET`    | Signs sessions and sign-in links. `openssl rand -base64 32` |
 | `WORDPRESS_API_KEY`     |                                                         |
-| `CRON_KEY`              | Must match the key in WordPress (`themes/storefront/inc/vss-functions.php`) |
+| `CRON_KEY`              | Must match the key in WordPress (`themes/storefront/inc/vss-functions.php`) and `VSS_CRON_KEY` in `wp-config.php` |
 | `STRIPE_API_KEY`        | Live secret key                                         |
 | `STRIPE_WEBHOOK_SECRET` | From the production webhook endpoint in Stripe          |
 | `AWS_CLIENT_ID`, `AWS_CLIENT_SECRET` | SES                                        |
@@ -691,19 +691,21 @@ should move to the repo the same way.
    `/var/log/apache2/vss-event-access.log` shows `cron.sendTripNotifications` answered with 200.
    Use `VSS_PUSH_ENABLED` false to switch the plugin off. That leaves the cron event scheduled, but
    its action is no longer registered, so it does nothing; remove it with
-   `wp cron event delete vss_send_trip_notifications`.
+   `sudo -u www-data wp cron event delete vss_send_trip_notifications --path=$WP`.
 
    The "Skicka notis" box on news posts and chronicles is an ACF field, added in ACF itself and
    stored in the database (field keys `field_vss_send_notification_news`, post ID 11934, in the
    "Nyheter" field group; and `field_vss_send_notification_chronicle`, ID 11935, in "Krönika").
    The app reads it as `sendNotification` and treats an empty value as off. Whether new posts
    start ticked is the field's "Default value" (ACF → Field groups → the group → the field).
-   Rollback: `wp eval 'acf_delete_field(11934); acf_delete_field(11935);'`.
+   Rollback: `sudo -u www-data wp eval 'acf_delete_field(11934); acf_delete_field(11935);' --path=$WP`.
 5. **Test with the flag off.** Admins can use `/notiser` and `/admin/notiser` even with the flag
    off. On an iPhone (installed to the home screen, signed in inside the app), an Android phone
    and a desktop browser: turn notifications on at `/notiser`, then send "Skicka test till mig"
    from `/admin/notiser`. Publish a test news post with "Skicka notis" ticked (then delete it) and
-   check that it arrives and that the history counts are right. On the iPhone also: sign in with a
+   check that it arrives and that the history counts are right. Also check that saving a news
+   post in wp-admin returns promptly (no multi-second wait), and that after a day
+   `sudo journalctl -u vss-event | grep prisma:error` shows no unique-constraint noise. On the iPhone also: sign in with a
    typed code, book and pay a trip including 3-D Secure, and navigate without a back button.
 6. **Launch.** Set `NEXT_PUBLIC_ENABLE_NOTIFICATIONS=true` in the GitHub environment and re-run
    "Deploy to EC2" (a rebuild; the flag is inlined at build time).

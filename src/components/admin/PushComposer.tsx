@@ -83,6 +83,13 @@ export const PushComposer = () => {
   const recipientCount = audienceComplete ? preview?.recipientCount : undefined;
   const trip = audience.type === "trip" ? trips?.find((t) => t.id === audience.eventId) : undefined;
 
+  const audienceLabel =
+    audience.type === "topic"
+      ? TOPIC_LABELS[audience.topic].label
+      : `Resenärer: ${trip?.name ?? ""}${
+          audience.busId ? `, ${trip?.buses.find((bus) => bus.id === audience.busId)?.name ?? ""}` : ""
+        }`;
+
   const confirm = form.handleSubmit(() => setConfirmOpen(true));
 
   const handleSend = async () => {
@@ -106,7 +113,11 @@ export const PushComposer = () => {
     if (!valid) return;
     const { audience: _audience, ...message } = form.getValues();
     try {
-      await sendTest(message);
+      const { recipientCount: devices } = await sendTest(message);
+      if (devices === 0) {
+        toast.error("Du har inga enheter med notiser på.");
+        return;
+      }
       toast.success("Testnotis skickad till dina enheter");
       await utils.notifications.admin.history.invalidate();
     } catch (error) {
@@ -300,7 +311,9 @@ export const PushComposer = () => {
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Skicka till {recipientCount} enheter?</DialogTitle>
+              <DialogTitle>
+                Skicka till {recipientCount} enheter? ({audienceLabel})
+              </DialogTitle>
               <DialogDescription>
                 {title}: {body}
               </DialogDescription>

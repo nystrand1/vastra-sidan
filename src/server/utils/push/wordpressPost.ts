@@ -1,3 +1,4 @@
+import { captureMessage } from "@sentry/nextjs";
 import { subHours } from "date-fns";
 import type { PrismaClient } from "~/generated/prisma/client";
 import type { apolloClient } from "~/server/utils/apolloClient";
@@ -27,22 +28,42 @@ export const notifyWordpressPost = async (
   now = new Date()
 ): Promise<"sent" | "skipped"> => {
   const id = String(input.postId);
-  const post =
+  const result =
     input.type === "news"
       ? await wordpress
           .query({ query: GetNewsPostForPushDocument, variables: { id } })
-          .then(({ data }) =>
-            data.newsPost && { ...data.newsPost, content: data.newsPost.newsContent }
-          )
+          .then(({ data, errors }) => ({
+            errors,
+            post: data?.newsPost && { ...data.newsPost, content: data.newsPost.newsContent }
+          }))
       : await wordpress
           .query({ query: GetChronicleForPushDocument, variables: { id } })
-          .then(({ data }) =>
-            data.chronicle && { ...data.chronicle, content: data.chronicle.chronicleFields }
-          );
+          .then(({ data, errors }) => ({
+            errors,
+            post: data?.chronicle && {
+              ...data.chronicle,
+              content: data.chronicle.chronicleFields
+            }
+          }));
+  if (result.errors?.length) {
+    captureMessage(`WordPress returned errors for ${input.type} post ${id}`, {
+      level: "error",
+      extra: {
+        postId: input.postId,
+        type: input.type,
+        errors: result.errors.map((error) => error.message)
+      }
+    });
+    return "skipped";
+  }
+  const post = result.post;
 
   if (!post || post.status !== "publish") return "skipped";
   if (post.content?.sendNotification !== true) return "skipped";
-  if (!post.dateGmt || new Date(`${post.dateGmt}Z`) < subHours(now, MAX_AGE_HOURS)) {
+  if (!post.dateGmt) return "skipped";
+  // An unparsable date (say, one that already carries an offset) fails closed
+  const published = new Date(`${post.dateGmt}Z`);
+  if (Number.isNaN(published.getTime()) || published < subHours(now, MAX_AGE_HOURS)) {
     return "skipped";
   }
 

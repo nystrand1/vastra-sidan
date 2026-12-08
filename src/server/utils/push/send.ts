@@ -1,10 +1,7 @@
-import { captureMessage } from "@sentry/nextjs";
+import { captureException, captureMessage } from "@sentry/nextjs";
 import { createHash } from "node:crypto";
-import {
-  Prisma,
-  type PrismaClient,
-  type PushKind
-} from "~/generated/prisma/client";
+import type { PrismaClient, PushKind } from "~/generated/prisma/client";
+import { isDuplicate } from "~/server/utils/isDuplicate";
 import { resolveRecipients, type PushAudience } from "./audience";
 import { deliver, isPushConfigured, type DeliveryResult } from "./webPush";
 
@@ -40,12 +37,12 @@ export const pushesDelivered = async () => {
 };
 
 /** Adds where the visit came from, so it shows up in analytics. */
-export const withUtm = (path: string, kind: PushKind) =>
-  `${path}${path.includes("?") ? "&" : "?"}utm_source=push&utm_campaign=${kind.toLowerCase()}`;
-
-const isDuplicate = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError &&
-  error.code === "P2002";
+export const withUtm = (path: string, kind: PushKind) => {
+  const hash = path.indexOf("#");
+  const base = hash === -1 ? path : path.slice(0, hash);
+  const fragment = hash === -1 ? "" : path.slice(hash);
+  return `${base}${base.includes("?") ? "&" : "?"}utm_source=push&utm_campaign=${kind.toLowerCase()}${fragment}`;
+};
 
 /** Web push `Topic` header: 32 URL-safe characters, so a newer push replaces an undelivered one. */
 const topicOf = (onceKey: string) =>
@@ -60,6 +57,17 @@ export const sendPush = async (
   input: SendPushInput
 ): Promise<SendPushResult | null> => {
   if (!isPushConfigured()) return null;
+
+  // Checked first so the common repeat doesn't make the database log a failed insert
+  if (
+    input.onceKey &&
+    (await prisma.pushMessage.findUnique({
+      where: { onceKey: input.onceKey },
+      select: { id: true }
+    }))
+  ) {
+    return null;
+  }
 
   const url = input.path ? withUtm(input.path, input.kind) : undefined;
   let message;
@@ -155,10 +163,7 @@ export const sendPush = async (
       );
     }
   })().catch((error) => {
-    captureMessage(
-      `Push ${message.id} delivery crashed: ${String(error)}`,
-      "error"
-    );
+    captureException(error, { extra: { messageId: message.id } });
   });
   deliveries.add(delivery);
   void delivery.finally(() => deliveries.delete(delivery));

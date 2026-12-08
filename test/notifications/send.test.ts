@@ -1,6 +1,6 @@
 import { captureMessage } from "@sentry/nextjs";
 import { describe, expect, it, vi } from "vitest";
-import { sendPush, type SendPushInput } from "~/server/utils/push/send";
+import { sendPush, withUtm, type SendPushInput } from "~/server/utils/push/send";
 import { prisma } from "../helpers/db";
 import { createPushDevice, createUser } from "../helpers/factories";
 import { settlePushes } from "../helpers/push";
@@ -169,5 +169,29 @@ describe("sending a push", () => {
     expect(retry?.recipientCount).toBe(1);
     expect(await prisma.pushMessage.count()).toBe(1);
     expect(getPushRequests()).toHaveLength(1);
+  });
+
+  it("doesn't try to insert a once-only push that was already sent", async () => {
+    await createPushDevice();
+    await sendPush(prisma, topicPush());
+    await settlePushes();
+    const create = vi.spyOn(prisma.pushMessage, "create");
+
+    expect(await sendPush(prisma, topicPush())).toBeNull();
+
+    expect(create).not.toHaveBeenCalled();
+    create.mockRestore();
+  });
+});
+
+describe("withUtm", () => {
+  it("puts the query before a fragment", () => {
+    expect(withUtm("/nyheter/x#kommentarer", "NEWS")).toBe(
+      "/nyheter/x?utm_source=push&utm_campaign=news#kommentarer"
+    );
+    expect(withUtm("/nyheter?x=1#a", "NEWS")).toBe(
+      "/nyheter?x=1&utm_source=push&utm_campaign=news#a"
+    );
+    expect(withUtm("/nyheter", "NEWS")).toBe("/nyheter?utm_source=push&utm_campaign=news");
   });
 });

@@ -1,3 +1,4 @@
+import { captureMessage } from "@sentry/nextjs";
 import { subDays } from "date-fns";
 import { HttpResponse } from "msw";
 import { graphql } from "msw/graphql";
@@ -147,6 +148,38 @@ describe("announcing WordPress posts", () => {
     const old = post({ dateGmt: gmt(subDays(new Date(), 2)) });
     expect(await notify("news", old)).toBe("skipped");
     expect(await messages()).toEqual([]);
+  });
+
+  it("skips a post whose date already has an offset", async () => {
+    await createPushDevice();
+    expect(await notify("news", post({ dateGmt: "2026-12-08T10:00:00+00:00" }))).toBe("skipped");
+    expect(await messages()).toEqual([]);
+    expect(getPushRequests()).toEqual([]);
+  });
+
+  it("decodes entities in the title", async () => {
+    await createPushDevice();
+    expect(await notify("news", post({ title: "A &#8211; B" }))).toBe("sent");
+    expect((await messages())[0]!.title).toBe("Nyhet: A – B");
+  });
+
+  it("reports GraphQL errors and skips", async () => {
+    await createPushDevice();
+    server.use(
+      wordpress.query("GetNewsPostForPush", () =>
+        HttpResponse.json({ data: null, errors: [{ message: "Kaboom" }] })
+      )
+    );
+    const result = await cronCaller({ wordpress: apolloClient }).cron.notifyWordpressPost({
+      postId: 5,
+      type: "news"
+    });
+    expect(result).toBe("skipped");
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    expect(captureMessage).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ extra: expect.objectContaining({ postId: 5, type: "news" }) })
+    );
   });
 
   it("only the cron key can call it", async () => {

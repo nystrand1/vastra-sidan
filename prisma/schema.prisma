@@ -417,7 +417,7 @@ model PushMessage {
   onceKey        String?   @unique
   title          String
   body           String    @db.Text
-  url            String?
+  url            String?   @db.VarChar(512)
   /// Human-readable audience for the admin history, e.g. "Bortaresor" or "Resenärer: Hammarby 14 mars, Buss 2"
   audience       String
   eventId        String?

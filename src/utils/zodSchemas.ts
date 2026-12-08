@@ -260,11 +260,20 @@ const pushEndpointField = z
   .max(2048)
   .refine(isAllowedPushEndpoint, { message: "Okänd pushtjänst" });
 
+/** Unpadded base64url that decodes to exactly `bytes` bytes (the column holds up to 191 characters). */
+const base64urlBytes = (bytes: number) =>
+  z
+    .string()
+    .max(191)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    // Unpadded base64url: n characters decode to floor(n * 3 / 4) bytes (no Buffer: this runs in the browser too)
+    .refine((value) => value.length % 4 !== 1 && Math.floor((value.length * 3) / 4) === bytes);
+
 export const pushDeviceSchema = z.object({
   endpoint: pushEndpointField,
   keys: z.object({
-    p256dh: z.string().min(1).max(191),
-    auth: z.string().min(1).max(191)
+    p256dh: base64urlBytes(65),
+    auth: base64urlBytes(16)
   }),
   userAgent: z.string().max(500).optional()
 });

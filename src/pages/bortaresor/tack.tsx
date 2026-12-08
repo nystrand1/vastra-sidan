@@ -11,7 +11,7 @@ import { featureFlags } from "~/utils/featureFlags";
 
 
 /** Offered under the confirmation to signed-in visitors who haven't turned notifications on. */
-const NotificationsPrompt = () => {
+const NotificationsPrompt = ({ refundable }: { refundable: boolean }) => {
   const { support, permission, subscribed, busy, enable } = usePushNotifications();
   if (
     (support !== "supported" && support !== "ios-needs-install") ||
@@ -21,7 +21,8 @@ const NotificationsPrompt = () => {
     return null;
   }
   return (
-    <Card title="Vill du få en påminnelse innan avresan?" titleClassName="text-center !text-xl" className="order-3">
+    <Card
+      title={refundable ? "Vill du få en påminnelse innan avresan?" : "Vill du få notiser om din resa?"} titleClassName="text-center !text-xl" className="order-3">
       <div className="flex justify-center">
         {support === "ios-needs-install" ? (
           <Button asChild>
@@ -109,7 +110,7 @@ const ThanksPage = () => {
           </div>
         </div>
       </Card>
-      {featureFlags.ENABLE_NOTIFICATIONS && user && <NotificationsPrompt />}
+      {featureFlags.ENABLE_NOTIFICATIONS && user && <NotificationsPrompt refundable={data.refundable} />}
     </div>
   )
 };

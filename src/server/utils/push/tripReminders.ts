@@ -45,7 +45,9 @@ export const sendTripNotifications = async (
         (sum, bus) => sum + bus.seats - bus._count.passengers,
         0
       );
-      if (freeSeats > 0 && freeSeats <= FEW_SEATS_THRESHOLD) {
+      const bookedSeats = event.buses.reduce((sum, bus) => sum + bus._count.passengers, 0);
+      // Nothing to warn about before anyone has booked, however small the trip
+      if (bookedSeats > 0 && freeSeats > 0 && freeSeats <= FEW_SEATS_THRESHOLD) {
         // The bus count is in the key, so an extra bus that fills up warns again
         const result = await sendPush(prisma, {
           kind: "FEW_SEATS",

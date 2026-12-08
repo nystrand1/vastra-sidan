@@ -1,13 +1,14 @@
 import { TRPCError } from "@trpc/server";
 import { subHours } from "date-fns";
 import { z } from "zod";
-import { Prisma, type PrismaClient, type PushDevice } from "~/generated/prisma/client";
+import type { PrismaClient, PushDevice } from "~/generated/prisma/client";
 import {
   adminProcedure,
   createTRPCRouter,
   publicProcedure,
   userProcedure
 } from "~/server/api/trpc";
+import { isDuplicate } from "~/server/utils/isDuplicate";
 import { resolveRecipients, type PushAudience } from "~/server/utils/push/audience";
 import { hashEndpoint } from "~/server/utils/push/endpoint";
 import { sendPush } from "~/server/utils/push/send";
@@ -33,9 +34,6 @@ const findDevice = async (prisma: PrismaClient, endpoint: string) => {
   }
   return device;
 };
-
-const isDuplicate = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 const notConfigured = () =>
   new TRPCError({
@@ -90,7 +88,7 @@ export const notificationsRouter = createTRPCRouter({
         message: "Du har skickat för många testnotiser. Försök igen om en stund."
       });
     }
-    await sendPush(ctx.prisma, {
+    const result = await sendPush(ctx.prisma, {
       kind: "TEST",
       title: "Notiser är på!",
       body: "Så här ser en notis från Västra Sidan ut.",
@@ -98,6 +96,7 @@ export const notificationsRouter = createTRPCRouter({
       audience: { type: "device", deviceId: device.id },
       audienceLabel: "Test"
     });
+    if (!result) throw notConfigured();
   }),
   /** Signing out everywhere: the devices stay subscribed but belong to no account. */
   unlinkMyDevices: userProcedure.mutation(async ({ ctx }) => {
@@ -105,8 +104,7 @@ export const notificationsRouter = createTRPCRouter({
       where: { userId: ctx.session.user.id },
       data: { userId: null }
     });
-  })
-,
+  }),
   admin: createTRPCRouter({
     /** Trips an admin can write to: active and not left more than a day ago, with their buses. */
     trips: adminProcedure.query(({ ctx }) =>
@@ -186,6 +184,8 @@ export const notificationsRouter = createTRPCRouter({
       .input(z.object({ cursor: z.string().optional() }))
       .query(async ({ ctx, input }) => {
         const rows = await ctx.prisma.pushMessage.findMany({
+          // A visitor's test of their own device isn't the association's to see
+          where: { NOT: { kind: "TEST", sentByUserId: null } },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: HISTORY_PAGE_SIZE + 1,
           ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),

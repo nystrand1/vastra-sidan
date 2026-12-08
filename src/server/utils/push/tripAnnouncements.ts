@@ -46,7 +46,7 @@ export const announceSyncedTrips = async (
       eventId: event.id
     };
 
-    if (!previous || !previous.active) {
+    if (!previous || !previous.active || previous.busIds.length === 0) {
       await sendPush(prisma, {
         ...common,
         kind: "NEW_TRIP",
@@ -56,7 +56,6 @@ export const announceSyncedTrips = async (
       continue;
     }
 
-    if (previous.busIds.length === 0) continue;
     const added = event.buses.filter((b) => !previous.busIds.includes(b.id));
     if (added.length === 0) continue;
 

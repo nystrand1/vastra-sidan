@@ -88,6 +88,18 @@ describe("push devices", () => {
     expect(await prisma.pushDevice.count()).toBe(0);
   });
 
+  it("refuses keys of the wrong length", async () => {
+    const input = deviceInput();
+    const short = randomBytes(10).toString("base64url");
+    await expect(
+      publicCaller().notifications.syncDevice({ ...input, keys: { ...input.keys, p256dh: short } })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      publicCaller().notifications.syncDevice({ ...input, keys: { ...input.keys, auth: short } })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await prisma.pushDevice.count()).toBe(0);
+  });
+
   it("survives two requests registering the same new address at once", async () => {
     const input = deviceInput();
     await Promise.all([

@@ -120,6 +120,29 @@ describe("announcing trips from the sync", () => {
     ]);
   });
 
+  it("announces a published trip once it gets its first bus", async () => {
+    await createPushDevice();
+    await sync([awayGame(1, { buses: [] })]);
+    expect(await messages()).toEqual([]);
+
+    await sync([awayGame(1)]);
+    expect((await messages()).map((m) => m.kind)).toEqual(["NEW_TRIP"]);
+
+    await prisma.pushMessage.updateMany({
+      where: { onceKey: "new-trip:1" },
+      data: { createdAt: subHours(new Date(), 2) }
+    });
+    await sync([
+      awayGame(1, {
+        buses: [
+          { id: "bus-1", busName: "Buss 1" },
+          { id: "bus-1b", busName: "Buss 2" }
+        ]
+      })
+    ]);
+    expect((await messages()).map((m) => m.kind).sort()).toEqual(["EXTRA_BUS", "NEW_TRIP"]);
+  });
+
   it("keeps quiet about a bus added within the hour", async () => {
     await createPushDevice();
     await sync([awayGame(1)]);

@@ -1,4 +1,5 @@
 import { subHours } from "date-fns";
+import { decodeHTML } from "entities";
 import { sv } from "date-fns/locale/sv";
 import type { VastraEvent } from "~/generated/prisma/client";
 import { stripHtmlTags } from "~/server/api/routers/wordpress";
@@ -8,9 +9,13 @@ import { isTrainEvent } from "~/utils/transport";
 export type Copy = { title: string; body: string };
 type TripEvent = Pick<VastraEvent, "name" | "description" | "date">;
 
+/** WordPress text as plain characters: no tags, entities decoded, whitespace collapsed. */
+const plainText = (html: string): string =>
+  decodeHTML(stripHtmlTags(html)).replace(/\s+/g, " ").trim();
+
 /** The text without tags, cut at a word boundary within `max` characters. */
 export const excerpt = (html: string, max = 100): string => {
-  const text = stripHtmlTags(html).replace(/\s+/g, " ").trim();
+  const text = plainText(html);
   if (text.length <= max) return text;
   const cut = text.slice(0, max + 1);
   const lastSpace = cut.lastIndexOf(" ");
@@ -45,11 +50,11 @@ export const cancelReminderCopy = (event: TripEvent): Copy => ({
 });
 
 export const newsCopy = (post: { title: string; text: string }): Copy => ({
-  title: `Nyhet: ${post.title}`,
+  title: `Nyhet: ${plainText(post.title)}`,
   body: excerpt(post.text)
 });
 
 export const chronicleCopy = (post: { title: string; text: string }): Copy => ({
-  title: `Ny krönika: ${post.title}`,
+  title: `Ny krönika: ${plainText(post.title)}`,
   body: excerpt(post.text)
 });
