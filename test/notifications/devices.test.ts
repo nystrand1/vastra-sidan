@@ -72,6 +72,31 @@ describe("push devices", () => {
     expect(await prisma.pushDevice.count()).toBe(0);
   });
 
+  it("refuses keys and addresses longer than the columns hold", async () => {
+    const long = deviceInput();
+    await expect(
+      publicCaller().notifications.syncDevice({
+        ...long,
+        keys: { ...long.keys, p256dh: "a".repeat(192) }
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      publicCaller().notifications.syncDevice(
+        deviceInput(`https://fcm.googleapis.com/fcm/send/${"a".repeat(2048)}`)
+      )
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await prisma.pushDevice.count()).toBe(0);
+  });
+
+  it("survives two requests registering the same new address at once", async () => {
+    const input = deviceInput();
+    await Promise.all([
+      publicCaller().notifications.syncDevice(input),
+      publicCaller().notifications.syncDevice(input)
+    ]);
+    expect(await prisma.pushDevice.count()).toBe(1);
+  });
+
   it("changes only the topics it's given", async () => {
     const input = deviceInput();
     await publicCaller().notifications.syncDevice(input);

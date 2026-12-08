@@ -6,7 +6,7 @@ import {
 } from "~/generated/prisma/browser";
 import { z } from "zod";
 import { MAX_FAMILY_MEMBERS } from "~/utils/constants";
-import { PUSH_TOPICS, isAllowedPushEndpoint } from "~/utils/push";
+import { BROADCAST_TOPICS, PUSH_TOPICS, isAllowedPushEndpoint } from "~/utils/push";
 
 export const participantSchema = z.object({
   firstName: z.string({ required_error: "Ange förnamn" }).min(1, { message: "Ange förnamn" }),
@@ -257,13 +257,14 @@ export const rewindIdSchema = z.object({
 const pushEndpointField = z
   .string()
   .url()
+  .max(2048)
   .refine(isAllowedPushEndpoint, { message: "Okänd pushtjänst" });
 
 export const pushDeviceSchema = z.object({
   endpoint: pushEndpointField,
   keys: z.object({
-    p256dh: z.string().min(1).max(200),
-    auth: z.string().min(1).max(100)
+    p256dh: z.string().min(1).max(191),
+    auth: z.string().min(1).max(191)
   }),
   userAgent: z.string().max(500).optional()
 });
@@ -278,4 +279,26 @@ export const pushTopicsUpdateSchema = z.object({
       z.ZodBoolean
     >
   ).partial()
+});
+
+export const pushAudienceInputSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("topic"), topic: z.enum(BROADCAST_TOPICS) }),
+  z.object({
+    type: z.literal("trip"),
+    eventId: z.string().min(1),
+    busId: z.string().min(1).optional()
+  })
+]);
+
+export const pushComposeSchema = z.object({
+  title: z.string().trim().min(1).max(50),
+  body: z.string().trim().min(1).max(150),
+  path: z
+    .string()
+    .max(300)
+    .refine((path) => path.startsWith("/") && !path.startsWith("//"), {
+      message: "Länken måste börja med / och peka på den här sajten"
+    })
+    .optional(),
+  audience: pushAudienceInputSchema
 });
