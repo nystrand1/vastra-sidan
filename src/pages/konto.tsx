@@ -1,6 +1,7 @@
 import { KeyRound } from "lucide-react";
 import { useId, useState } from "react";
 import toast from "react-hot-toast";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import Card from "~/components/atoms/CardLink/CardLink";
 import { InputField } from "~/components/atoms/InputField/InputField";
@@ -14,9 +15,11 @@ import {
   DialogHeader,
   DialogTitle
 } from "~/components/ui/dialog";
+import { Role } from "~/generated/prisma/browser";
 import { api } from "~/utils/api";
 import { type AppSession } from "~/utils/appSession";
 import { authClient, useAppSession } from "~/utils/authClient";
+import { featureFlags } from "~/utils/featureFlags";
 import { deviceName, passkeyLabel } from "~/utils/passkeys";
 import { isProfileComplete } from "~/utils/profile";
 import { passkeyNameSchema, profileSchema } from "~/utils/zodSchemas";
@@ -248,12 +251,21 @@ const Passkeys = () => {
   );
 };
 
-const Danger = () => {
+const Danger = ({ showNotifications }: { showNotifications: boolean }) => {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const { mutateAsync: deleteAccount, isPending } = api.user.deleteAccount.useMutation();
 
+  const { mutateAsync: unlinkMyDevices } = api.notifications.unlinkMyDevices.useMutation();
+
   const signOutEverywhere = async () => {
+    try {
+      // The devices stay subscribed but no longer belong to this account
+      await unlinkMyDevices();
+    } catch {
+      toast.error("Något gick fel!");
+      return;
+    }
     const { error } = await authClient.revokeSessions();
     if (error) {
       toast.error("Något gick fel!");
@@ -275,6 +287,11 @@ const Danger = () => {
   return (
     <Card title="Konto" className="w-full mx-auto">
       <div className="space-y-4">
+        {showNotifications && (
+          <Button asChild className="w-full" variant="outline">
+            <Link href="/notiser">Notiser</Link>
+          </Button>
+        )}
         <Button className="w-full" variant="outline" onClick={signOutEverywhere}>
           Logga ut på alla enheter
         </Button>
@@ -332,7 +349,7 @@ export const ProfilePage = () => {
       />
       {/* Also before the profile is complete, so a new account can still be deleted */}
       <Passkeys />
-      <Danger />
+      <Danger showNotifications={featureFlags.ENABLE_NOTIFICATIONS || user.role === Role.ADMIN} />
     </div>
   );
 };

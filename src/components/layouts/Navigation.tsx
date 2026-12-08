@@ -27,7 +27,8 @@ const moreLinks: NavLink[] = visible([
   { href: "/sasongforsasong", label: "Säsong för säsong" },
   { href: "https://forum.vastrasidan.se", label: "Forum", external: true },
   { href: "https://iksirius.github.io/index.html", label: "Sånger", external: true },
-  { href: "/omoss", label: "Om oss" }
+  { href: "/omoss", label: "Om oss" },
+  { href: "/notiser", label: "Notiser", show: featureFlags.ENABLE_NOTIFICATIONS }
 ]);
 
 interface NavItemProps {
