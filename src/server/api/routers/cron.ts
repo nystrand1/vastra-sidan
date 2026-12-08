@@ -1,11 +1,13 @@
 import { captureException } from "@sentry/nextjs";
 import { isBefore, subDays } from "date-fns";
+import { z } from "zod";
 import { createTRPCRouter, cronProcedure } from "~/server/api/trpc";
 import { releaseExpiredSeatHolds } from "~/server/utils/busCapacity";
 import {
   announceSyncedTrips,
   snapshotTrips
 } from "~/server/utils/push/tripAnnouncements";
+import { notifyWordpressPost } from "~/server/utils/push/wordpressPost";
 import { sendTripNotifications } from "~/server/utils/push/tripReminders";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { syncSiriusMatches } from "~/server/utils/rewind/syncMatches";
@@ -85,6 +87,17 @@ export const cronRouter = createTRPCRouter({
     console.info("Sent trip notifications:", result);
     return result;
   }),
+  /** Called by WordPress when a news post or chronicle is published. */
+  notifyWordpressPost: cronProcedure
+    .input(
+      z.object({
+        postId: z.number().int().positive(),
+        type: z.enum(["news", "chronicle"])
+      })
+    )
+    .mutation(({ ctx, input }) =>
+      notifyWordpressPost(ctx.prisma, ctx.apolloClient, input)
+    ),
   syncMemberships: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing memberships");
     const { data } = await ctx.apolloClient.query({
