@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: VSS push notifications
- * Description: Tells the Västra Sidan app when a news post or chronicle is published, and asks it every ten minutes to send its trip reminders.
+ * Description: Tells the Västra Sidan app when a news post, chronicle or membership is published, and asks it every ten minutes to send its trip reminders.
  *
  * A must-use plugin: copy it to wp-content/mu-plugins/vss-push.php (see "Push notifications rollout"
  * in deploy/README.md). It is hooks only; the "Skicka notis" field is an ACF field, added in ACF itself.
@@ -51,8 +51,13 @@ if (defined('VSS_PUSH_ENABLED') && VSS_PUSH_ENABLED) {
         return isset($types[$type]) ? $types[$type] : null;
     }
 
+    /** A published post: announce news and chronicles; sync memberships, which announces new ones. */
     function vss_push_notify_post($post_id)
     {
+        if (is_numeric($post_id) && get_post_type((int) $post_id) === 'membership') {
+            vss_push_call('syncMemberships');
+            return;
+        }
         $type = vss_push_post_type($post_id);
         if ($type === null) {
             return;

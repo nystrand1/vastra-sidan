@@ -7,6 +7,11 @@ import {
   announceSyncedTrips,
   snapshotTrips
 } from "~/server/utils/push/tripAnnouncements";
+import {
+  announceMembershipsOnSale,
+  announceNewMemberships,
+  snapshotMemberships
+} from "~/server/utils/push/membershipAnnouncements";
 import { notifyWordpressPost } from "~/server/utils/push/wordpressPost";
 import { sendTripNotifications } from "~/server/utils/push/tripReminders";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
@@ -81,10 +86,19 @@ export const cronRouter = createTRPCRouter({
     console.info(`Synced ${awayGames.length} events`);
     return "ok";
   }),
-  /** Every 10 minutes: few seats left, and the cancellation reminder (not at night). */
+  /**
+   * Every 10 minutes: few seats left, the cancellation reminder, and memberships whose sale has
+   * just opened (none at night).
+   */
   sendTripNotifications: cronProcedure.mutation(async ({ ctx }) => {
     const result = await sendTripNotifications(ctx.prisma);
     console.info("Sent trip notifications:", result);
+    try {
+      const memberships = await announceMembershipsOnSale(ctx.prisma);
+      if (memberships > 0) console.info("Announced memberships on sale:", memberships);
+    } catch (error) {
+      captureException(error);
+    }
     return result;
   }),
   /** Called by WordPress when a news post or chronicle is published. */
@@ -98,6 +112,7 @@ export const cronRouter = createTRPCRouter({
     .mutation(({ ctx, input }) =>
       notifyWordpressPost(ctx.prisma, ctx.apolloClient, input)
     ),
+  /** Called by WordPress when a membership is published; announces new ones already on sale. */
   syncMemberships: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing memberships");
     const { data } = await ctx.apolloClient.query({
@@ -106,11 +121,21 @@ export const cronRouter = createTRPCRouter({
     const memberships = data.memberships.nodes.flatMap(
       wpMembershipToMembership
     );
+    const before = await snapshotMemberships(ctx.prisma);
     const changed = await Promise.all(
       memberships.map((membership) => upsertMembership(membership, ctx))
     );
     if (changed.some(Boolean)) {
       await revalidatePages(["/bli-medlem"]);
+    }
+    try {
+      await announceNewMemberships(
+        ctx.prisma,
+        before,
+        memberships.map((m) => m.wordpressId)
+      );
+    } catch (error) {
+      captureException(error);
     }
     console.info(`Synced ${memberships.length} memberships`);
     return "ok";

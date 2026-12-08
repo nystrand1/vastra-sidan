@@ -58,3 +58,8 @@ export const chronicleCopy = (post: { title: string; text: string }): Copy => ({
   title: `Ny krönika: ${plainText(post.title)}`,
   body: excerpt(post.text)
 });
+
+export const newMembershipCopy = (membership: { name: string }): Copy => ({
+  title: `${plainText(membership.name)} är här!`,
+  body: "Bli medlem eller förnya ditt medlemskap nu!"
+});

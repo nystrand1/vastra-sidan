@@ -644,8 +644,8 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
 
 ## Push notifications rollout
 
-Web push (news, chronicles, new trips, extra buses, few seats left, cancellation reminders, and
-admin messages from `/admin/notiser`). Users turn it on at `/notiser`. It is behind
+Web push (news, chronicles, new trips, extra buses, few seats left, cancellation reminders, new
+memberships, and admin messages from `/admin/notiser`). Users turn it on at `/notiser`. It is behind
 `NEXT_PUBLIC_ENABLE_NOTIFICATIONS`, which is inlined at build time. Do these in order, and stop if a
 check fails.
 
@@ -666,7 +666,10 @@ should move to the repo the same way.
    DATABASE_URL='mysql://vss:…@127.0.0.1:3307/vss_prod' pnpm prisma db push
    ```
    It must only add the tables `PushDevice` and `PushMessage` and say nothing about dropping or
-   changing others; if it does, stop. Do it before the deploy, which reads both tables.
+   changing others; if it does, stop. Where the tables are already there (from an earlier deploy of
+   this branch), it must only add `NEW_MEMBERSHIP` to the `PushMessage.kind` enum; without that,
+   membership pushes fail (the membership sync itself still works). Do it before the deploy, which
+   reads both tables.
 3. **Deploy** by merging to `main` (or `staging`). Check that `https://www.vastrasidan.se/manifest.webmanifest`
    and `/sw.js` are served.
 4. **WordPress.** On the box, with the WordPress root `/var/www/vastrasidan_cms/wordpress`
@@ -692,6 +695,13 @@ should move to the repo the same way.
    Use `VSS_PUSH_ENABLED` false to switch the plugin off. That leaves the cron event scheduled, but
    its action is no longer registered, so it does nothing; remove it with
    `sudo -u www-data wp cron event delete vss_send_trip_notifications --path=$WP`.
+
+   The plugin also calls `cron.syncMemberships` when a membership (post type `membership`) is
+   published or saved while published; the sync announces memberships it hasn't seen before to
+   "Från föreningen" if they are on sale already. One published ahead of its start date is
+   announced by the ten-minute cron when its sale opens (in the morning, if that is at night). Nothing in this repo called the sync before. If the theme or the WP Webhooks
+   plugin also calls it on save, turn that call off: two syncs at once can create a new membership's
+   rows twice.
 
    The "Skicka notis" box on news posts and chronicles is an ACF field, added in ACF itself and
    stored in the database (field keys `field_vss_send_notification_news`, post ID 11934, in the
