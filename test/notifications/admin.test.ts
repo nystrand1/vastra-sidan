@@ -109,14 +109,21 @@ describe("admin push procedures", () => {
 
   it("rejects links that leave the site", async () => {
     const admin = adminCaller();
-    for (const path of ["https://evil.example", "//evil.example", "/\\evil.example"]) {
+    const offSite = [
+      "https://evil.example",
+      "//evil.example",
+      "/\\evil.example",
+      "/\t/evil.example",
+      "/\n/evil.example"
+    ];
+    for (const path of offSite) {
       await expect(admin.notifications.admin.send({ ...compose, path })).rejects.toMatchObject({
         code: "BAD_REQUEST"
       });
     }
-    await expect(
-      admin.notifications.admin.send({ ...compose, path: "/bortaresor/1" })
-    ).resolves.toBeDefined();
+    for (const path of ["/bortaresor/1", "/nyheter?x=1"]) {
+      await expect(admin.notifications.admin.send({ ...compose, path })).resolves.toBeDefined();
+    }
   });
 
   it("rejects a 51-character title and a 151-character body", async () => {

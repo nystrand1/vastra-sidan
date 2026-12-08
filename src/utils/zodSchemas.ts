@@ -281,6 +281,16 @@ export const pushTopicsUpdateSchema = z.object({
   ).partial()
 });
 
+/** A path on this site: browsers drop tabs/newlines and treat `\` as `/`, so resolve it to be sure. */
+const isSameSitePath = (path: string): boolean => {
+  if (!path.startsWith("/") || /[\x00-\x20\x7f\\]/.test(path)) return false;
+  try {
+    return new URL(path, "https://link.invalid").origin === "https://link.invalid";
+  } catch {
+    return false;
+  }
+};
+
 export const pushAudienceInputSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("topic"), topic: z.enum(BROADCAST_TOPICS) }),
   z.object({
@@ -304,7 +314,7 @@ export const pushComposeSchema = z.object({
   path: z
     .string()
     .max(300, { message: "Länken är för lång" })
-    .refine((path) => path.startsWith("/") && !path.startsWith("//") && !path.includes("\\"), {
+    .refine(isSameSitePath, {
       message: "Länken måste börja med / och peka på den här sajten"
     })
     .optional(),
