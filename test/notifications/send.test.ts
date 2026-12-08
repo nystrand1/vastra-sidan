@@ -151,4 +151,23 @@ describe("sending a push", () => {
     });
     expect(after.lastSuccessAt).not.toBeNull();
   });
+
+  it("releases the once-only key when finding recipients fails", async () => {
+    await createPushDevice();
+    const spy = vi
+      .spyOn(prisma.pushDevice, "findMany")
+      .mockRejectedValueOnce(new Error("database went away"));
+
+    await expect(sendPush(prisma, topicPush())).rejects.toThrow(
+      "database went away"
+    );
+    spy.mockRestore();
+    expect(await prisma.pushMessage.count()).toBe(0);
+
+    const retry = await sendPush(prisma, topicPush());
+    await settlePushes();
+    expect(retry?.recipientCount).toBe(1);
+    expect(await prisma.pushMessage.count()).toBe(1);
+    expect(getPushRequests()).toHaveLength(1);
+  });
 });

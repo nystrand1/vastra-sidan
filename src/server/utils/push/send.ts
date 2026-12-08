@@ -82,11 +82,20 @@ export const sendPush = async (
     throw error;
   }
 
-  const devices = await resolveRecipients(prisma, input.audience);
-  await prisma.pushMessage.update({
-    where: { id: message.id },
-    data: { recipientCount: devices.length }
-  });
+  let devices;
+  try {
+    devices = await resolveRecipients(prisma, input.audience);
+    await prisma.pushMessage.update({
+      where: { id: message.id },
+      data: { recipientCount: devices.length }
+    });
+  } catch (error) {
+    // Release the once-only key, so a later call can try again
+    await prisma.pushMessage
+      .delete({ where: { id: message.id } })
+      .catch(() => undefined);
+    throw error;
+  }
 
   const payload = {
     title: input.title,
