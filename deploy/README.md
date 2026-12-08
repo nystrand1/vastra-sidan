@@ -60,6 +60,7 @@ a value: edit it on GitHub and re-run the workflow.
 | `STRIPE_WEBHOOK_SECRET` | From the production webhook endpoint in Stripe          |
 | `AWS_CLIENT_ID`, `AWS_CLIENT_SECRET` | SES                                        |
 | `SENTRY_AUTH_TOKEN`     | Source map upload                                       |
+| `VAPID_PRIVATE_KEY`     | Private half of the web push key pair (`npx web-push generate-vapid-keys`). Without it the server sends no pushes. Never rotate it: every device's subscription is tied to the public half |
 | `THESPORTSDB_API_KEY`   | Optional: a paid TheSportsDB key. Unset uses the free key `123` |
 | `EC2_SSH_KEY`           | Private half of the `github-actions-deploy@nystrand1/vss-event` key in `~deploy/.ssh/authorized_keys` |
 
@@ -73,7 +74,9 @@ a value: edit it on GitHub and re-run the workflow.
 | `PASSKEY_RP_ID`              | `vastrasidan.se` (the domain, no scheme) |
 | `NEXT_PUBLIC_WORDPRESS_URL`  | `https://api.vastrasidan.se`             |
 | `NEXT_PUBLIC_STRIPE_API_KEY` | Live publishable key                     |
-| `NEXT_PUBLIC_ENABLE_MEMBERSHIPS`, `NEXT_PUBLIC_ENABLE_LOGIN`, `NEXT_PUBLIC_ENABLE_AWAYGAMES`, `NEXT_PUBLIC_ENABLE_ANALYTICS`, `NEXT_PUBLIC_ENABLE_REWIND`, `NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS`, `ENABLE_AWS_SES_EMAILS`, `USE_DEV_MODE` | `true`/`false`, leave unset for the default |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Public half of the VAPID pair (baked into the client) |
+| `VAPID_SUBJECT`              | `mailto:` contact for push services. Unset uses `mailto:info@vastrasidan.se` |
+| `NEXT_PUBLIC_ENABLE_MEMBERSHIPS`, `NEXT_PUBLIC_ENABLE_LOGIN`, `NEXT_PUBLIC_ENABLE_AWAYGAMES`, `NEXT_PUBLIC_ENABLE_ANALYTICS`, `NEXT_PUBLIC_ENABLE_REWIND`, `NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS`, `NEXT_PUBLIC_ENABLE_NOTIFICATIONS`, `ENABLE_AWS_SES_EMAILS`, `USE_DEV_MODE` | `true`/`false`, leave unset for the default |
 | `CANCELLATION_URL`, `MEMBERSHIP_URL`, `API_URL`, `BOOKING_EMAIL` | As in Vercel        |
 | `SENTRY_PROJECT_NAME`        | As in Vercel                             |
 
@@ -115,7 +118,8 @@ ssh VastraAWS 'sudo journalctl -u vss-event -f'
 Use `vss-staging` for staging. Staging has a smaller memory cap (500 MB, 256 MB heap) and a
 higher OOM score than production, so on a short box it is killed first.
 
-Cron jobs are WP-Cron events in WordPress (`themes/storefront/inc/vss-functions.php`). They
+Cron jobs are WP-Cron events in WordPress (`themes/storefront/inc/vss-functions.php`; the push
+notification ones are in `deploy/wordpress/vss-push.php`, see "Push notifications rollout"). They
 POST to `https://www.vastrasidan.se/api/trpc/cron.*`, which is this box.
 
 ## Backups
@@ -637,3 +641,69 @@ Cupen), stored in `SiriusMatch`. The server must reach `www.thesportsdb.com` and
 - Teams promoted to the top flight may need an alias in `src/server/utils/rewind/teams.ts` (when
   TheSportsDB or Profixio spells the name differently from the trip), an abbreviation there, and a
   distance and coordinates in `distances.ts`.
+
+## Push notifications rollout
+
+Web push (news, chronicles, new trips, extra buses, few seats left, cancellation reminders, and
+admin messages from `/admin/notiser`). Users turn it on at `/notiser`. It is behind
+`NEXT_PUBLIC_ENABLE_NOTIFICATIONS`, which is inlined at build time. Do these in order, and stop if a
+check fails.
+
+**WordPress code now lives in the repo.** Until now the glue between WordPress and the app is in
+the parent theme's `storefront/inc/vss-functions.php`, which is lost if the Storefront theme
+updates (the theme is not a child theme). The push code is `deploy/wordpress/vss-push.php`, a
+must-use plugin, so a theme update can't remove it. `vss-functions.php` is still at risk and
+should move to the repo the same way.
+
+1. **Keys, per environment.** Generate one VAPID pair for staging and one for production with
+   `npx web-push generate-vapid-keys`. In each GitHub environment add the secret
+   `VAPID_PRIVATE_KEY` and the variables `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and (optionally)
+   `VAPID_SUBJECT`. Leave `NEXT_PUBLIC_ENABLE_NOTIFICATIONS` unset (off). **Never rotate the pair
+   afterwards:** every subscription is tied to the public key, so a new pair silently ends them all.
+2. **Database.** Push the schema to staging, then production, through the tunnel in "Reaching
+   MySQL from your machine":
+   ```bash
+   DATABASE_URL='mysql://vss:…@127.0.0.1:3307/vss_prod' pnpm prisma db push
+   ```
+   It must only add the tables `PushDevice` and `PushMessage` and say nothing about dropping or
+   changing others; if it does, stop. Do it before the deploy, which reads both tables.
+3. **Deploy** by merging to `main` (or `staging`). Check that `https://www.vastrasidan.se/manifest.webmanifest`
+   and `/sw.js` are served.
+4. **WordPress.** On the box, with the WordPress root `/var/www/vastrasidan_cms/wordpress`
+   (api.vastrasidan.se). Back up first; backups go outside the web root:
+   ```bash
+   WP=/var/www/vastrasidan_cms/wordpress
+   sudo cp -a $WP/wp-config.php /var/backups/wp-config.php.$(date +%F)
+   sudo mkdir -p $WP/wp-content/mu-plugins
+   # on your machine: scp deploy/wordpress/vss-push.php VastraAWS:/tmp/
+   sudo cp -a $WP/wp-content/mu-plugins/vss-push.php /var/backups/vss-push.php.$(date +%F) 2>/dev/null  # only when updating
+   sudo install -m 644 -o www-data -g www-data /tmp/vss-push.php $WP/wp-content/mu-plugins/vss-push.php
+   ```
+   Add to `wp-config.php`, above the line "That's all, stop editing":
+   ```php
+   define('VSS_PUSH_ENABLED', true);
+   define('VSS_APP_URL', 'https://www.vastrasidan.se'); // no trailing slash
+   define('VSS_CRON_KEY', '…');                          // the production CRON_KEY
+   ```
+   Then `php -l` both files (`php -l $WP/wp-config.php`, `php -l $WP/wp-content/mu-plugins/vss-push.php`;
+   each must say "No syntax errors detected"). Check `sudo -u www-data wp cron event list --path=$WP`
+   shows `vss_send_trip_notifications` (every 10 minutes), and within 10 minutes
+   `/var/log/apache2/vss-event-access.log` shows `cron.sendTripNotifications` answered with 200.
+   Use `VSS_PUSH_ENABLED` false to switch the plugin off. That leaves the cron event scheduled, but
+   its action is no longer registered, so it does nothing; remove it with
+   `wp cron event delete vss_send_trip_notifications`.
+
+   The "Skicka notis" box on news posts and chronicles is an ACF field, added in ACF itself and
+   stored in the database (field keys `field_vss_send_notification_news`, post ID 11934, in the
+   "Nyheter" field group; and `field_vss_send_notification_chronicle`, ID 11935, in "Krönika").
+   The app reads it as `sendNotification` and treats an empty value as off. Whether new posts
+   start ticked is the field's "Default value" (ACF → Field groups → the group → the field).
+   Rollback: `wp eval 'acf_delete_field(11934); acf_delete_field(11935);'`.
+5. **Test with the flag off.** Admins can use `/notiser` and `/admin/notiser` even with the flag
+   off. On an iPhone (installed to the home screen, signed in inside the app), an Android phone
+   and a desktop browser: turn notifications on at `/notiser`, then send "Skicka test till mig"
+   from `/admin/notiser`. Publish a test news post with "Skicka notis" ticked (then delete it) and
+   check that it arrives and that the history counts are right. On the iPhone also: sign in with a
+   typed code, book and pay a trip including 3-D Secure, and navigate without a back button.
+6. **Launch.** Set `NEXT_PUBLIC_ENABLE_NOTIFICATIONS=true` in the GitHub environment and re-run
+   "Deploy to EC2" (a rebuild; the flag is inlined at build time).
