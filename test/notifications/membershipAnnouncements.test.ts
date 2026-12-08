@@ -1,5 +1,5 @@
 import { captureException } from "@sentry/nextjs";
-import { addMonths, subMonths } from "date-fns";
+import { addDays, addHours, addMinutes, addMonths, subMonths } from "date-fns";
 import { HttpResponse } from "msw";
 import { graphql } from "msw/graphql";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -151,5 +151,90 @@ describe("announcing memberships from the sync", () => {
 
     expect(await prisma.membership.count({ where: { wordpressId: "wp-2027" } })).toBe(3);
     expect(captureException).toHaveBeenCalled();
+  });
+});
+
+describe("announcing memberships when their sale opens", () => {
+  // 10:00 in Stockholm on 1 January next year, so always ahead of the sync's real clock
+  const OPENS = new Date(Date.UTC(new Date().getUTCFullYear() + 1, 0, 1, 9));
+  const MIDNIGHT = addHours(OPENS, -10); // 00:00 in Stockholm the same day
+
+  const at = (now: Date) => vi.useFakeTimers({ toFake: ["Date"], now });
+  const tick = async () => {
+    await cronCaller().cron.sendTripNotifications();
+    await settlePushes();
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits until a membership published ahead of its season goes on sale", async () => {
+    await createSeason({ wordpressId: "wp-2026" });
+    const following = await createPushDevice();
+
+    await sync([
+      wpMembership("wp-2026", { startDate: subMonths(new Date(), 1) }),
+      wpMembership("wp-2027", { startDate: OPENS, endDate: addMonths(OPENS, 12) })
+    ]);
+    expect(await messages()).toEqual([]);
+
+    at(addHours(OPENS, -1));
+    await tick();
+    expect(await messages()).toEqual([]);
+
+    at(addMinutes(OPENS, 10));
+    await tick();
+    at(addMinutes(OPENS, 20));
+    await tick();
+
+    expect(await messages()).toMatchObject([
+      {
+        kind: "NEW_MEMBERSHIP",
+        onceKey: "new-membership:wp-2027",
+        title: "Medlemskap 2027 är här!",
+        audience: "Från föreningen"
+      }
+    ]);
+    expect(getPushRequests().map((r) => r.endpoint)).toEqual([following.endpoint]);
+  });
+
+  it("announces a sale that opens at midnight in the morning", async () => {
+    await createSeason({
+      wordpressId: "wp-2027",
+      name: "Medlemskap 2027",
+      startDate: MIDNIGHT,
+      endDate: addMonths(MIDNIGHT, 12)
+    });
+    await createPushDevice();
+
+    at(addHours(MIDNIGHT, 2));
+    await tick();
+    expect(await messages()).toEqual([]);
+
+    at(addMinutes(addHours(MIDNIGHT, 8), 5));
+    await tick();
+    expect(await messages()).toMatchObject([{ onceKey: "new-membership:wp-2027" }]);
+  });
+
+  it("says nothing about a season whose sale opened days ago", async () => {
+    await createSeason({ startDate: addDays(OPENS, -2), endDate: addMonths(OPENS, 10) });
+    await createPushDevice();
+
+    at(OPENS);
+    await tick();
+
+    expect(await messages()).toEqual([]);
+  });
+
+  it("says nothing when memberships are off", async () => {
+    featureFlags.ENABLE_MEMBERSHIPS = false;
+    await createSeason({ startDate: OPENS, endDate: addMonths(OPENS, 12) });
+    await createPushDevice();
+
+    at(addMinutes(OPENS, 10));
+    await tick();
+
+    expect(await messages()).toEqual([]);
   });
 });

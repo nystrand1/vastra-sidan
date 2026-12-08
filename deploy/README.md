@@ -698,7 +698,8 @@ should move to the repo the same way.
 
    The plugin also calls `cron.syncMemberships` when a membership (post type `membership`) is
    published or saved while published; the sync announces memberships it hasn't seen before to
-   "Från föreningen". Nothing in this repo called the sync before. If the theme or the WP Webhooks
+   "Från föreningen" if they are on sale already. One published ahead of its start date is
+   announced by the ten-minute cron when its sale opens (in the morning, if that is at night). Nothing in this repo called the sync before. If the theme or the WP Webhooks
    plugin also calls it on save, turn that call off: two syncs at once can create a new membership's
    rows twice.
 
