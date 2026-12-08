@@ -115,16 +115,44 @@ describe("admin push procedures", () => {
       "//evil.example",
       "/\\evil.example",
       "/\t/evil.example",
-      "/\n/evil.example"
+      "/\n/evil.example",
+      "evil.example/bortaresor",
+      "https://vastrasidan.se.evil.example/bortaresor",
+      "https://evil.example/https://www.vastrasidan.se/",
+      "https://user:secret@www.vastrasidan.se/bortaresor",
+      "ftp://www.vastrasidan.se/bortaresor",
+      "javascript:alert(1)"
     ];
     for (const path of offSite) {
       await expect(admin.notifications.admin.send({ ...compose, path })).rejects.toMatchObject({
-        code: "BAD_REQUEST"
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("Länken måste gå till vastrasidan.se")
       });
     }
     for (const path of ["/bortaresor/1", "/nyheter?x=1"]) {
       await expect(admin.notifications.admin.send({ ...compose, path })).resolves.toBeDefined();
     }
+  });
+
+  it("turns a pasted link to the site into a path", async () => {
+    const admin = adminCaller();
+    const pasted = [
+      [
+        "https://www.vastrasidan.se/bortaresor/1?ref=x#buss",
+        "/bortaresor/1?ref=x&utm_source=push&utm_campaign=admin#buss"
+      ],
+      ["http://VASTRASIDAN.se/nyheter", "/nyheter?utm_source=push&utm_campaign=admin"],
+      ["  www.vastrasidan.se/kronikor  ", "/kronikor?utm_source=push&utm_campaign=admin"],
+      ["https://www.vastrasidan.se", "/?utm_source=push&utm_campaign=admin"],
+      [`${env.NEXT_PUBLIC_WEBSITE_URL}/notiser`, "/notiser?utm_source=push&utm_campaign=admin"]
+    ];
+    for (const [path] of pasted) {
+      await admin.notifications.admin.send({ ...compose, path });
+    }
+    const urls = (await prisma.pushMessage.findMany({ select: { url: true } })).map(
+      (message) => message.url
+    );
+    expect(urls.sort()).toEqual(pasted.map(([, url]) => url).sort());
   });
 
   it("rejects a 51-character title and a 151-character body", async () => {

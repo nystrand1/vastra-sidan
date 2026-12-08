@@ -168,7 +168,7 @@ export const PushComposer = () => {
               <FormLabel>Länk (valfri)</FormLabel>
               <FormControl>
                 <Input
-                  placeholder="/bortaresor/123"
+                  placeholder="https://www.vastrasidan.se/bortaresor/123"
                   {...field}
                   value={field.value ?? ""}
                   onChange={(event) => field.onChange(event.target.value || undefined)}

@@ -5,6 +5,7 @@ import {
   StripeRefundStatus
 } from "~/generated/prisma/browser";
 import { z } from "zod";
+import { env } from "~/env.mjs";
 import { MAX_FAMILY_MEMBERS } from "~/utils/constants";
 import { BROADCAST_TOPICS, PUSH_TOPICS, isAllowedPushEndpoint } from "~/utils/push";
 
@@ -300,6 +301,41 @@ const isSameSitePath = (path: string): boolean => {
   }
 };
 
+/** vastrasidan.se, and this deployment's own address (staging, localhost) */
+const siteHosts = (): Set<string> => {
+  const hosts = new Set(["vastrasidan.se", "www.vastrasidan.se"]);
+  try {
+    hosts.add(new URL(env.NEXT_PUBLIC_WEBSITE_URL).host);
+  } catch {
+    // no own address: vastrasidan.se only
+  }
+  return hosts;
+};
+
+/**
+ * A link an admin typed or pasted, as a path on this site: a path stays as it is, and a full link
+ * to the site (with or without `https://`) becomes its path. Null for anything else.
+ */
+export const toSitePath = (link: string): string | null => {
+  if (link.startsWith("/")) return isSameSitePath(link) ? link : null;
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(link) ? link : `https://${link}`);
+  } catch {
+    return null;
+  }
+  if (
+    (url.protocol !== "https:" && url.protocol !== "http:") ||
+    url.username ||
+    url.password ||
+    !siteHosts().has(url.host)
+  ) {
+    return null;
+  }
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  return isSameSitePath(path) ? path : null;
+};
+
 export const pushAudienceInputSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("topic"), topic: z.enum(BROADCAST_TOPICS) }),
   z.object({
@@ -322,10 +358,16 @@ export const pushComposeSchema = z.object({
     .max(150, { message: "Texten får vara högst 150 tecken" }),
   path: z
     .string()
-    .max(300, { message: "Länken är för lång" })
-    .refine(isSameSitePath, {
-      message: "Länken måste börja med / och peka på den här sajten"
+    .trim()
+    .transform((link, ctx) => {
+      const path = toSitePath(link);
+      if (path === null) {
+        ctx.addIssue({ code: "custom", message: "Länken måste gå till vastrasidan.se" });
+        return z.NEVER;
+      }
+      return path;
     })
+    .pipe(z.string().max(300, { message: "Länken är för lång" }))
     .optional(),
   audience: pushAudienceInputSchema
 });
