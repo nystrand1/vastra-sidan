@@ -6,6 +6,7 @@ import {
   announceSyncedTrips,
   snapshotTrips
 } from "~/server/utils/push/tripAnnouncements";
+import { sendTripNotifications } from "~/server/utils/push/tripReminders";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { syncSiriusMatches } from "~/server/utils/rewind/syncMatches";
 import { syncTicketSales } from "~/server/utils/ticketSales";
@@ -77,6 +78,12 @@ export const cronRouter = createTRPCRouter({
 
     console.info(`Synced ${awayGames.length} events`);
     return "ok";
+  }),
+  /** Every 10 minutes: few seats left, and the cancellation reminder (not at night). */
+  sendTripNotifications: cronProcedure.mutation(async ({ ctx }) => {
+    const result = await sendTripNotifications(ctx.prisma);
+    console.info("Sent trip notifications:", result);
+    return result;
   }),
   syncMemberships: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing memberships");
