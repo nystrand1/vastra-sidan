@@ -1,16 +1,30 @@
-// Makes the app icons in public/icons from public/static/logo.png.
+// Makes the app icons in public/icons, and the iPhone icons in public/favicon, from
+// public/static/logo.png.
 // Usage: pnpm script scripts/push/make-icons.ts
 import path from "node:path";
 import sharp from "sharp";
 
 const logo = path.join(process.cwd(), "public/static/logo.png");
 const out = (name: string) => path.join(process.cwd(), "public/icons", name);
+const favicon = (name: string) => path.join(process.cwd(), "public/favicon", name);
 
 const contained = (size: number) =>
   sharp(logo)
     .resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()
     .toBuffer();
+
+/** The app's dark theme colour (manifest `theme_color`), behind the logo where it can't be transparent */
+const DARK = "#111827";
+const APPLE_ICON_SIZES = [57, 60, 72, 76, 114, 120, 144, 152, 180];
+/** How much of an iPhone icon's width the logo takes; iOS rounds the corners */
+const APPLE_LOGO_SHARE = 0.8;
+
+/** The logo at `share` of the width, centred on the dark colour, fully opaque */
+const onDark = async (size: number, share: number) =>
+  sharp({ create: { width: size, height: size, channels: 4, background: DARK } })
+    .composite([{ input: await contained(Math.round(size * share)), gravity: "center" }])
+    .png();
 
 const BADGE_SIZE = 96;
 const BADGE_PADDING = 4;
@@ -87,10 +101,16 @@ const main = async () => {
   await sharp(await contained(512)).toFile(out("icon-512.png"));
 
   // Maskable: logo at 70 % in the middle of a full-bleed background, inside the safe zone.
-  await sharp({ create: { width: 512, height: 512, channels: 4, background: "#111827" } })
-    .composite([{ input: await contained(Math.round(512 * 0.7)), gravity: "center" }])
-    .png()
-    .toFile(out("icon-512-maskable.png"));
+  await (await onDark(512, 0.7)).toFile(out("icon-512-maskable.png"));
+
+  // iPhone home screen: iOS fills transparency with white, so the logo goes on the dark theme
+  // colour, fully opaque. Same files as the <link rel="apple-touch-icon"> tags in _app.
+  for (const size of APPLE_ICON_SIZES) {
+    await (await onDark(size, APPLE_LOGO_SHARE)).toFile(favicon(`apple-icon-${size}x${size}.png`));
+  }
+  for (const name of ["apple-icon.png", "apple-icon-precomposed.png"]) {
+    await (await onDark(192, APPLE_LOGO_SHARE)).toFile(favicon(name));
+  }
 
   // Badge (Android status bar): Android only uses its alpha channel, and the logo is a solid
   // disc, so its outline is just a circle. Use the star instead.
@@ -115,7 +135,7 @@ const main = async () => {
     .joinChannel(alpha, { raw: { width: BADGE_SIZE, height: BADGE_SIZE, channels: 1 } })
     .png()
     .toFile(out("badge-96.png"));
-  console.log("Wrote public/icons");
+  console.log("Wrote public/icons and the Apple icons in public/favicon");
 };
 
 void main();
