@@ -15,8 +15,6 @@ export const TOPIC_LABELS: Record<PushTopic, { label: string; description?: stri
   myTrips: { label: "Mina resor", description: "påminnelser om resor du är bokad på" }
 };
 
-const isHost = (host: string, suffix: string) => host === suffix || host.endsWith(`.${suffix}`);
-
 /**
  * Whether a push address is one of the browser vendors' push services. The server sends to whatever
  * address a client registers, so anything else (internal addresses, other ports) is refused.

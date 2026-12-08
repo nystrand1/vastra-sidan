@@ -25,7 +25,7 @@ export const pushServiceResponds = (endpoint: string, status: number) => {
 };
 
 const handle = http.post;
-const record = async ({ request }: { request: Request }) => {
+const record = ({ request }: { request: Request }) => {
   pushRequests.push({
     endpoint: request.url,
     ttl: Number(request.headers.get("ttl")),
