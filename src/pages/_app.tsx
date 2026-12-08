@@ -5,6 +5,7 @@ import Head from "next/head";
 import { useRouter } from "next/router";
 import Script from "next/script";
 import { Toaster } from "react-hot-toast";
+import PushDeviceSync from "~/components/common/PushDeviceSync";
 import AdminLayout from "~/components/layouts/AdminLayout";
 import Layout from "~/components/layouts/Layout";
 import "~/styles/globals.css";
@@ -19,6 +20,8 @@ const MyApp: AppType = ({ Component, pageProps }) => {
   return (
     <> 
     <Head>
+      <link rel="manifest" href="/manifest.webmanifest" />
+      <meta name="theme-color" content="#111827" />
       <link rel="icon" href="/favicon/favicon.ico" />
       <link rel="apple-touch-icon" sizes="57x57" href="/favicon/apple-icon-57x57.png" />
       <link rel="apple-touch-icon" sizes="60x60" href="/favicon/apple-icon-60x60.png" />
@@ -51,6 +54,7 @@ const MyApp: AppType = ({ Component, pageProps }) => {
           }}
         />
       )}
+      <PushDeviceSync />
       <Toaster 
         position="bottom-center" 
         toastOptions={{
