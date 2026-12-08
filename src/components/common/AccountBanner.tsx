@@ -35,6 +35,9 @@ const dismiss = (key: string) => {
   listeners.forEach((notify) => notify());
 };
 
+/** Hides the notifications banner for good, e.g. once notifications are turned on somewhere else on the page. */
+export const dismissNotificationsBanner = () => dismiss(NOTIFICATIONS_KEY);
+
 const subscribe = (notify: () => void) => {
   listeners.add(notify);
   window.addEventListener("storage", notify);

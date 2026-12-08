@@ -2,6 +2,7 @@ import Error from "next/error";
 import Head from "next/head";
 import Link from "next/link";
 import Card from "~/components/atoms/CardLink/CardLink";
+import { IosInstallSteps } from "~/components/common/IosInstallSteps";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -9,20 +10,25 @@ import { Role } from "~/generated/prisma/browser";
 import { usePushNotifications } from "~/hooks/usePushNotifications";
 import { useAppSession } from "~/utils/authClient";
 import { featureFlags } from "~/utils/featureFlags";
+import { useInstallPrompt } from "~/utils/installPrompt";
 import { PUSH_TOPICS, TOPIC_LABELS, type PushTopic } from "~/utils/push";
 
 type Push = ReturnType<typeof usePushNotifications>;
 
-const IosInstall = () => (
-  <div className="space-y-2">
-    <p>På iPhone behöver du först lägga till Västra Sidan på hemskärmen:</p>
-    <ol className="list-decimal space-y-1 pl-5">
-      <li>Tryck på Dela</li>
-      <li>Välj &quot;Lägg till på hemskärmen&quot;</li>
-      <li>Öppna Västra Sidan från hemskärmen och kom tillbaka hit</li>
-    </ol>
-  </div>
-);
+/** Where the browser offers it (Chrome, Edge, Samsung Internet), a button that installs the app. */
+const InstallApp = () => {
+  const { canInstall, install } = useInstallPrompt();
+  if (!canInstall) return null;
+  return (
+    <div className="space-y-2 border-t border-white/10 pt-4">
+      <p className="font-medium">Västra Sidan som app</p>
+      <p className="text-sm text-muted-foreground">Lägg till Västra Sidan bland dina appar och öppna den med ett tryck.</p>
+      <Button className="w-auto" variant="outline" onClick={() => void install()}>
+        Installera appen
+      </Button>
+    </div>
+  );
+};
 
 const TopicToggles = ({ push, showTrips, signedIn }: { push: Push; showTrips: boolean; signedIn: boolean }) => (
   <ul className="space-y-3">
@@ -67,7 +73,7 @@ const Settings = ({ push }: { push: Push }) => {
   const showTrips = featureFlags.ENABLE_LOGIN || user?.role === Role.ADMIN;
 
   if (push.support === "loading") return <p>Laddar...</p>;
-  if (push.support === "ios-needs-install") return <IosInstall />;
+  if (push.support === "ios-needs-install") return <IosInstallSteps />;
   if (push.support === "unsupported") return <p>Din webbläsare stöder inte notiser</p>;
   if (push.permission === "denied") {
     return <p>Notiser är blockerade, ändra i webbläsarens inställningar</p>;
@@ -117,6 +123,7 @@ export default function NotificationsPage() {
       </Head>
       <Card title="Notiser" titleAsH1 className="w-full">
         <Settings push={push} />
+        <InstallApp />
       </Card>
     </div>
   );

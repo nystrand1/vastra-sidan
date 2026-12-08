@@ -5,6 +5,7 @@ import Head from "next/head";
 import { useRouter } from "next/router";
 import Script from "next/script";
 import { Toaster } from "react-hot-toast";
+import { InstalledAppPrompt } from "~/components/common/InstalledAppPrompt";
 import PushDeviceSync from "~/components/common/PushDeviceSync";
 import AdminLayout from "~/components/layouts/AdminLayout";
 import Layout from "~/components/layouts/Layout";
@@ -55,6 +56,7 @@ const MyApp: AppType = ({ Component, pageProps }) => {
         />
       )}
       <PushDeviceSync />
+      <InstalledAppPrompt />
       <Toaster 
         position="bottom-center" 
         toastOptions={{

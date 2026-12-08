@@ -10,9 +10,17 @@ const isIos = () =>
   // iPadOS 13+ reports itself as a Mac
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-const isStandalone = () =>
+/** Opened as the installed app (from the home screen), not in a browser tab. */
+export const isStandalone = () =>
   window.matchMedia("(display-mode: standalone)").matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+/**
+ * A social app's built-in browser (Instagram, Facebook, Messenger, Snapchat, TikTok and so on), which can't add a
+ * page to the home screen.
+ */
+export const isInAppBrowser = () =>
+  /FBAN|FBAV|FB_IAB|Instagram|Snapchat|LinkedInApp|BytedanceWebview|musical_ly|TikTok|Line\//.test(navigator.userAgent);
 
 export const pushSupport = (): PushSupport => {
   if (typeof window === "undefined" || !env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) return "unsupported";
