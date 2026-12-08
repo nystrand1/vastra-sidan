@@ -11,7 +11,7 @@ export const TOPIC_LABELS: Record<PushTopic, { label: string; description?: stri
   awayGames: { label: "Bortaresor", description: "nya resor, extrabussar, få platser kvar" },
   news: { label: "Nyheter" },
   chronicles: { label: "Krönikor" },
-  announcements: { label: "Från föreningen" },
+  announcements: { label: "Från föreningen", description: "nya medlemskap och annat från styrelsen" },
   myTrips: { label: "Mina resor", description: "påminnelser om resor du är bokad på" }
 };
 
