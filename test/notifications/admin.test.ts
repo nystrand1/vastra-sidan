@@ -109,7 +109,7 @@ describe("admin push procedures", () => {
 
   it("rejects links that leave the site", async () => {
     const admin = adminCaller();
-    for (const path of ["https://evil.example", "//evil.example"]) {
+    for (const path of ["https://evil.example", "//evil.example", "/\\evil.example"]) {
       await expect(admin.notifications.admin.send({ ...compose, path })).rejects.toMatchObject({
         code: "BAD_REQUEST"
       });

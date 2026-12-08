@@ -291,12 +291,20 @@ export const pushAudienceInputSchema = z.discriminatedUnion("type", [
 ]);
 
 export const pushComposeSchema = z.object({
-  title: z.string().trim().min(1).max(50),
-  body: z.string().trim().min(1).max(150),
+  title: z
+    .string()
+    .trim()
+    .min(1, { message: "Skriv en rubrik" })
+    .max(50, { message: "Rubriken får vara högst 50 tecken" }),
+  body: z
+    .string()
+    .trim()
+    .min(1, { message: "Skriv en text" })
+    .max(150, { message: "Texten får vara högst 150 tecken" }),
   path: z
     .string()
-    .max(300)
-    .refine((path) => path.startsWith("/") && !path.startsWith("//"), {
+    .max(300, { message: "Länken är för lång" })
+    .refine((path) => path.startsWith("/") && !path.startsWith("//") && !path.includes("\\"), {
       message: "Länken måste börja med / och peka på den här sajten"
     })
     .optional(),
