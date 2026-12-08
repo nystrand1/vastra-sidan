@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excerpt, newsCopy } from "~/server/utils/push/copy";
+import { excerpt, newMembershipCopy, newsCopy } from "~/server/utils/push/copy";
 
 describe("push copy from WordPress text", () => {
   it("decodes HTML entities", () => {
@@ -16,5 +16,15 @@ describe("push copy from WordPress text", () => {
 
   it("decodes the title", () => {
     expect(newsCopy({ title: "A &#8211; B", text: "x" }).title).toBe("Nyhet: A – B");
+  });
+
+  it("names the new membership", () => {
+    expect(newMembershipCopy({ name: "Medlemskap 2027" })).toEqual({
+      title: "Medlemskap 2027 är här!",
+      body: "Bli medlem eller förnya ditt medlemskap nu!"
+    });
+    expect(newMembershipCopy({ name: "Medlemskap 2027 &#8211; Familj" }).title).toBe(
+      "Medlemskap 2027 – Familj är här!"
+    );
   });
 });

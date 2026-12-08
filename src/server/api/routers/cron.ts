@@ -7,6 +7,10 @@ import {
   announceSyncedTrips,
   snapshotTrips
 } from "~/server/utils/push/tripAnnouncements";
+import {
+  announceNewMemberships,
+  snapshotMemberships
+} from "~/server/utils/push/membershipAnnouncements";
 import { notifyWordpressPost } from "~/server/utils/push/wordpressPost";
 import { sendTripNotifications } from "~/server/utils/push/tripReminders";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
@@ -98,6 +102,7 @@ export const cronRouter = createTRPCRouter({
     .mutation(({ ctx, input }) =>
       notifyWordpressPost(ctx.prisma, ctx.apolloClient, input)
     ),
+  /** Called by WordPress when a membership is published; announces new ones. */
   syncMemberships: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing memberships");
     const { data } = await ctx.apolloClient.query({
@@ -106,11 +111,21 @@ export const cronRouter = createTRPCRouter({
     const memberships = data.memberships.nodes.flatMap(
       wpMembershipToMembership
     );
+    const before = await snapshotMemberships(ctx.prisma);
     const changed = await Promise.all(
       memberships.map((membership) => upsertMembership(membership, ctx))
     );
     if (changed.some(Boolean)) {
       await revalidatePages(["/bli-medlem"]);
+    }
+    try {
+      await announceNewMemberships(
+        ctx.prisma,
+        before,
+        memberships.map((m) => m.wordpressId)
+      );
+    } catch (error) {
+      captureException(error);
     }
     console.info(`Synced ${memberships.length} memberships`);
     return "ok";
