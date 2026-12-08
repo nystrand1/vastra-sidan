@@ -37,6 +37,9 @@ export const env = createEnv({
         : z.string().min(1).optional()
     ),
     USE_DEV_MODE: z.literal("true").or(z.literal("false")).default("false"),
+    // Web push (VAPID). Without the private key the server sends nothing.
+    VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+    VAPID_SUBJECT: z.string().startsWith("mailto:").default("mailto:info@vastrasidan.se"),
     WEBSITE_URL: z.preprocess(
       // On Vercel, WEBSITE_URL is always the deployment's own URL (even when set), so each
       // preview links to itself. Auth uses BETTER_AUTH_URL instead, which is not overridden.
@@ -63,6 +66,8 @@ export const env = createEnv({
     NEXT_PUBLIC_ENABLE_REWIND: z.literal("true").or(z.literal("false")).default("false"),
     // "false" hides the sign-in and sign-up links while /loggain and /skapakonto still work
     NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: z.literal("true").or(z.literal("false")).default("true"),
+    NEXT_PUBLIC_ENABLE_NOTIFICATIONS: z.literal("true").or(z.literal("false")).default("false"),
+    NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().min(1).optional(),
   },
 
   /**
@@ -97,6 +102,10 @@ export const env = createEnv({
     NEXT_PUBLIC_ENABLE_ANALYTICS: process.env.NEXT_PUBLIC_ENABLE_ANALYTICS,
     NEXT_PUBLIC_ENABLE_REWIND: process.env.NEXT_PUBLIC_ENABLE_REWIND,
     NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS: process.env.NEXT_PUBLIC_ENABLE_ACCOUNT_LINKS,
+    NEXT_PUBLIC_ENABLE_NOTIFICATIONS: process.env.NEXT_PUBLIC_ENABLE_NOTIFICATIONS,
+    NEXT_PUBLIC_VAPID_PUBLIC_KEY: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
+    VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+    VAPID_SUBJECT: process.env.VAPID_SUBJECT,
     NEXT_PUBLIC_STRIPE_API_KEY: process.env.NEXT_PUBLIC_STRIPE_API_KEY,
     NEXT_PUBLIC_WEBSITE_URL: process.env.NEXT_PUBLIC_WEBSITE_URL,
   },

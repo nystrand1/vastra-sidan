@@ -1,6 +1,14 @@
+import { captureException } from "@sentry/nextjs";
 import { isBefore, subDays } from "date-fns";
+import { z } from "zod";
 import { createTRPCRouter, cronProcedure } from "~/server/api/trpc";
 import { releaseExpiredSeatHolds } from "~/server/utils/busCapacity";
+import {
+  announceSyncedTrips,
+  snapshotTrips
+} from "~/server/utils/push/tripAnnouncements";
+import { notifyWordpressPost } from "~/server/utils/push/wordpressPost";
+import { sendTripNotifications } from "~/server/utils/push/tripReminders";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { syncSiriusMatches } from "~/server/utils/rewind/syncMatches";
 import { syncTicketSales } from "~/server/utils/ticketSales";
@@ -48,6 +56,8 @@ export const cronRouter = createTRPCRouter({
       )
       .map(awayGameMapper)
       .map(awayGameToEvent);
+    const syncedIds = awayGames.map(({ event }) => event.id);
+    const before = await snapshotTrips(ctx.prisma, syncedIds);
     // Upsert events in database
     const changed = await Promise.all(
       awayGames.map(async ({ event: awayGame, buses }) => {
@@ -62,10 +72,32 @@ export const cronRouter = createTRPCRouter({
     if (changedEventIds.length > 0) {
       await revalidatePages(awayGamePaths(changedEventIds));
     }
+    try {
+      await announceSyncedTrips(ctx.prisma, before, syncedIds);
+    } catch (error) {
+      captureException(error);
+    }
 
     console.info(`Synced ${awayGames.length} events`);
     return "ok";
   }),
+  /** Every 10 minutes: few seats left, and the cancellation reminder (not at night). */
+  sendTripNotifications: cronProcedure.mutation(async ({ ctx }) => {
+    const result = await sendTripNotifications(ctx.prisma);
+    console.info("Sent trip notifications:", result);
+    return result;
+  }),
+  /** Called by WordPress when a news post or chronicle is published. */
+  notifyWordpressPost: cronProcedure
+    .input(
+      z.object({
+        postId: z.number().int().positive(),
+        type: z.enum(["news", "chronicle"])
+      })
+    )
+    .mutation(({ ctx, input }) =>
+      notifyWordpressPost(ctx.prisma, ctx.apolloClient, input)
+    ),
   syncMemberships: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing memberships");
     const { data } = await ctx.apolloClient.query({

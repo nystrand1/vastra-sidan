@@ -1,0 +1,27 @@
+query GetNewsPostForPush($id: ID!) {
+  newsPost(id: $id, idType: DATABASE_ID) {
+    databaseId
+    slug
+    status
+    dateGmt
+    newsContent {
+      title
+      text
+      sendNotification
+    }
+  }
+}
+
+query GetChronicleForPush($id: ID!) {
+  chronicle(id: $id, idType: DATABASE_ID) {
+    databaseId
+    slug
+    status
+    dateGmt
+    chronicleFields {
+      title
+      text
+      sendNotification
+    }
+  }
+}

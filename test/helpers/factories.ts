@@ -7,6 +7,9 @@ import {
   StripePaymentStatus,
   type Membership
 } from "~/generated/prisma/client";
+import { createECDH, randomBytes } from "node:crypto";
+import { type PushTopics } from "~/utils/push";
+import { hashEndpoint } from "~/server/utils/push/endpoint";
 import { addDays, addMonths, subDays, subMonths } from "date-fns";
 import { DAY_MS } from "~/utils/ticketSales";
 import { type SiriusMatchInput } from "~/server/utils/rewind/sources/types";
@@ -123,6 +126,7 @@ export const adminAddMemberInput = (
 };
 
 export const createEvent = async ({
+  id,
   name,
   description = "Avgång från Studenternas",
   departure = addDays(new Date(), 7),
@@ -136,10 +140,11 @@ export const createEvent = async ({
   active = true,
   refundable = true
 }: {
+  id?: string;
   name?: string;
   description?: string;
   departure?: Date;
-  buses?: { name: string; seats: number }[];
+  buses?: { id?: string; name: string; seats: number }[];
   prices?: {
     defaultPrice: number;
     memberPrice: number;
@@ -152,7 +157,7 @@ export const createEvent = async ({
   const n = next();
   return prisma.vastraEvent.create({
     data: {
-      id: `event-${n}`,
+      id: id ?? `event-${n}`,
       name: name ?? `Bortamatch ${n}`,
       description,
       date: departure,
@@ -337,4 +342,33 @@ export const createTicketGame = async (
     });
   }
   return game;
+};
+
+/** A browser that has turned notifications on, with real keys so payloads can be encrypted. */
+export const createPushDevice = async ({
+  userId = null,
+  topics = {},
+  host = "fcm"
+}: {
+  userId?: string | null;
+  topics?: Partial<PushTopics>;
+  host?: "fcm" | "apple";
+} = {}) => {
+  const n = next();
+  const endpoint =
+    host === "apple"
+      ? `https://web.push.apple.com/device-${n}`
+      : `https://fcm.googleapis.com/fcm/send/device-${n}`;
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  return prisma.pushDevice.create({
+    data: {
+      endpoint,
+      endpointHash: hashEndpoint(endpoint),
+      p256dh: ecdh.getPublicKey().toString("base64url"),
+      auth: randomBytes(16).toString("base64url"),
+      userId,
+      ...topics
+    }
+  });
 };

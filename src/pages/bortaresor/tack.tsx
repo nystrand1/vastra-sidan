@@ -2,10 +2,44 @@ import { useRouter } from "next/router";
 import Card from "~/components/atoms/CardLink/CardLink";
 import { NonRefundableNotice } from "~/components/atoms/NonRefundableNotice/NonRefundableNotice";
 import { Wysiwyg } from "~/components/atoms/Wysiwyg/Wysiwyg";
+import Link from "next/link";
+import { Button } from "~/components/ui/button";
+import { usePushNotifications } from "~/hooks/usePushNotifications";
 import { api } from "~/utils/api";
+import { useAppSession } from "~/utils/authClient";
+import { featureFlags } from "~/utils/featureFlags";
 
+
+/** Offered under the confirmation to signed-in visitors who haven't turned notifications on. */
+const NotificationsPrompt = ({ refundable }: { refundable: boolean }) => {
+  const { support, permission, subscribed, busy, enable } = usePushNotifications();
+  if (
+    (support !== "supported" && support !== "ios-needs-install") ||
+    permission === "denied" ||
+    subscribed
+  ) {
+    return null;
+  }
+  return (
+    <Card
+      title={refundable ? "Vill du få en påminnelse innan avresan?" : "Vill du få notiser om din resa?"} titleClassName="text-center !text-xl" className="order-3">
+      <div className="flex justify-center">
+        {support === "ios-needs-install" ? (
+          <Button asChild>
+            <Link href="/notiser">Slå på notiser</Link>
+          </Button>
+        ) : (
+          <Button onClick={() => void enable()} disabled={busy}>
+            Slå på notiser
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+};
 
 const ThanksPage = () => {
+  const { user } = useAppSession();
   const { payment_intent: paymentId } = useRouter().query as { payment_intent: string };
   const { data, isLoading } = api.eventPayment.getBooking.useQuery({ paymentId: paymentId || '' }, { enabled: !!paymentId, staleTime: 0 })
 
@@ -76,6 +110,7 @@ const ThanksPage = () => {
           </div>
         </div>
       </Card>
+      {featureFlags.ENABLE_NOTIFICATIONS && user && <NotificationsPrompt refundable={data.refundable} />}
     </div>
   )
 };

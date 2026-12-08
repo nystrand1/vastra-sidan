@@ -1,5 +1,6 @@
 import { setupServer } from "msw/node";
 import { profixioHandlers } from "./profixio";
+import { pushServiceHandlers } from "./pushService";
 import { revalidateHandlers } from "./revalidate";
 import { sesHandlers } from "./ses";
 import { stripeHandlers } from "./stripe";
@@ -10,5 +11,6 @@ export const server = setupServer(
   ...sesHandlers,
   ...revalidateHandlers,
   ...theSportsDbHandlers,
-  ...profixioHandlers
+  ...profixioHandlers,
+  ...pushServiceHandlers
 );

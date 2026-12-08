@@ -43,6 +43,14 @@ export default function Admin() {
         <p className="text-4xl">{upcomingEvents.length}</p>
         <ButtonLink href="/admin/events" className="w-full">Se alla bussresor</ButtonLink>
       </Card>
+      <Card
+        title="Notiser"
+        className="w-full md:w-96 space-y-0 md:h-52"
+        contentClassName="flex flex-col justify-between"
+      >
+        <p>Skicka en pushnotis till medlemmar eller resenärer.</p>
+        <ButtonLink href="/admin/notiser" className="w-full">Skicka notis</ButtonLink>
+      </Card>
       {featureFlags.ENABLE_REWIND && (
         <Card
           title="Året som gått"
