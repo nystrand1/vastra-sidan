@@ -7,6 +7,7 @@ import { userRouter } from "./routers/user";
 import { memberPaymentRouter } from "./routers/memberPayment";
 import { wordpressRouter } from "./routers/wordpress";
 import { memberRouter } from "./routers/member";
+import { notificationsRouter } from "./routers/notifications";
 
 /**
  * This is the primary router for your server.
@@ -21,7 +22,8 @@ export const appRouter = createTRPCRouter({
   admin: adminRouter,
   user: userRouter,
   wordpress: wordpressRouter,
-  member: memberRouter
+  member: memberRouter,
+  notifications: notificationsRouter
 });
 
 // export type definition of API

@@ -2,6 +2,7 @@ import type * as Sentry from "@sentry/nextjs";
 import { captureException, captureMessage } from "@sentry/nextjs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { resetEmailLimits } from "~/server/utils/accounts/emailLimits";
+import { resetPushTestLimits } from "~/server/utils/push/testLimits";
 import { settleLoginCodes } from "../helpers/auth";
 import { prisma, resetDatabase } from "../helpers/db";
 import { settlePushes } from "../helpers/push";
@@ -30,6 +31,7 @@ beforeEach(async () => {
   resetPushService();
   resetRevalidatedPaths();
   resetEmailLimits();
+  resetPushTestLimits();
   vi.mocked(captureException).mockClear();
   vi.mocked(captureMessage).mockClear();
 });

@@ -6,6 +6,7 @@ import {
 } from "~/generated/prisma/browser";
 import { z } from "zod";
 import { MAX_FAMILY_MEMBERS } from "~/utils/constants";
+import { PUSH_TOPICS, isAllowedPushEndpoint } from "~/utils/push";
 
 export const participantSchema = z.object({
   firstName: z.string({ required_error: "Ange förnamn" }).min(1, { message: "Ange förnamn" }),
@@ -251,4 +252,30 @@ export const addFamilyMemberSchema = z.object({
 export const rewindIdSchema = z.object({
   sport: z.nativeEnum(Sport),
   period: z.string().regex(/^\d{4}(-\d{2})?$/)
+});
+
+const pushEndpointField = z
+  .string()
+  .url()
+  .refine(isAllowedPushEndpoint, { message: "Okänd pushtjänst" });
+
+export const pushDeviceSchema = z.object({
+  endpoint: pushEndpointField,
+  keys: z.object({
+    p256dh: z.string().min(1).max(200),
+    auth: z.string().min(1).max(100)
+  }),
+  userAgent: z.string().max(500).optional()
+});
+
+export const pushEndpointSchema = z.object({ endpoint: pushEndpointField });
+
+export const pushTopicsUpdateSchema = z.object({
+  endpoint: pushEndpointField,
+  topics: z.object(
+    Object.fromEntries(PUSH_TOPICS.map((topic) => [topic, z.boolean()])) as Record<
+      (typeof PUSH_TOPICS)[number],
+      z.ZodBoolean
+    >
+  ).partial()
 });
