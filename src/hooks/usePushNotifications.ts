@@ -13,7 +13,8 @@ export const usePushNotifications = () => {
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
   const [subscribed, setSubscribed] = useState(false);
   const [topics, setTopics] = useState<PushTopics | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Busy until the device state has loaded, so no action can start before it
+  const [busy, setBusy] = useState(true);
   const { mutateAsync: syncDevice } = api.notifications.syncDevice.useMutation();
   const { mutateAsync: updateTopics } = api.notifications.updateTopics.useMutation();
   const { mutateAsync: unsubscribe } = api.notifications.unsubscribe.useMutation();
@@ -22,12 +23,12 @@ export const usePushNotifications = () => {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const result = pushSupport();
-      setSupport(result);
-      if (result !== "supported") return;
-      setPermission(Notification.permission);
-      if (Notification.permission !== "granted") return;
       try {
+        const result = pushSupport();
+        setSupport(result);
+        if (result !== "supported") return;
+        setPermission(Notification.permission);
+        if (Notification.permission !== "granted") return;
         const subscription = await currentSubscription();
         if (!subscription) return;
         const device = await syncDevice(toDeviceInput(subscription));
@@ -35,7 +36,9 @@ export const usePushNotifications = () => {
         setSubscribed(true);
         setTopics(device.topics);
       } catch {
-        // Stays off; the page then offers to turn notifications on
+        if (!cancelled) toast.error(GENERIC_ERROR);
+      } finally {
+        if (!cancelled) setBusy(false);
       }
     };
     void load();
