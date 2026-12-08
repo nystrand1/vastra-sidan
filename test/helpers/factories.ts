@@ -126,6 +126,7 @@ export const adminAddMemberInput = (
 };
 
 export const createEvent = async ({
+  id,
   name,
   description = "Avgång från Studenternas",
   departure = addDays(new Date(), 7),
@@ -139,10 +140,11 @@ export const createEvent = async ({
   active = true,
   refundable = true
 }: {
+  id?: string;
   name?: string;
   description?: string;
   departure?: Date;
-  buses?: { name: string; seats: number }[];
+  buses?: { id?: string; name: string; seats: number }[];
   prices?: {
     defaultPrice: number;
     memberPrice: number;
@@ -155,7 +157,7 @@ export const createEvent = async ({
   const n = next();
   return prisma.vastraEvent.create({
     data: {
-      id: `event-${n}`,
+      id: id ?? `event-${n}`,
       name: name ?? `Bortamatch ${n}`,
       description,
       date: departure,

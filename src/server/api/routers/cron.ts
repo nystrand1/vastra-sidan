@@ -1,6 +1,11 @@
+import { captureException } from "@sentry/nextjs";
 import { isBefore, subDays } from "date-fns";
 import { createTRPCRouter, cronProcedure } from "~/server/api/trpc";
 import { releaseExpiredSeatHolds } from "~/server/utils/busCapacity";
+import {
+  announceSyncedTrips,
+  snapshotTrips
+} from "~/server/utils/push/tripAnnouncements";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { syncSiriusMatches } from "~/server/utils/rewind/syncMatches";
 import { syncTicketSales } from "~/server/utils/ticketSales";
@@ -48,6 +53,8 @@ export const cronRouter = createTRPCRouter({
       )
       .map(awayGameMapper)
       .map(awayGameToEvent);
+    const syncedIds = awayGames.map(({ event }) => event.id);
+    const before = await snapshotTrips(ctx.prisma, syncedIds);
     // Upsert events in database
     const changed = await Promise.all(
       awayGames.map(async ({ event: awayGame, buses }) => {
@@ -61,6 +68,11 @@ export const cronRouter = createTRPCRouter({
       .map(({ event }) => event.id);
     if (changedEventIds.length > 0) {
       await revalidatePages(awayGamePaths(changedEventIds));
+    }
+    try {
+      await announceSyncedTrips(ctx.prisma, before, syncedIds);
+    } catch (error) {
+      captureException(error);
     }
 
     console.info(`Synced ${awayGames.length} events`);
