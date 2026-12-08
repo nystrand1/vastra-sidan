@@ -33,7 +33,7 @@ const MatchPicker = ({ eventId, onPicked }: { eventId: string; onPicked: (matchI
   if (!candidates?.length) return <p className="text-sm">Inga Sirius-matcher inom tre dagar</p>;
   return (
     <select
-      className="rounded-md border bg-background p-1 text-sm"
+      className="rounded-md border bg-background p-1 text-base md:text-sm"
       defaultValue=""
       onChange={(e) => e.target.value && onPicked(e.target.value)}
     >
