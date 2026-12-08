@@ -363,3 +363,70 @@ model FotballGame {
 
   @@unique([homeTeam, awayTeam, date])
 }
+
+enum PushChannel {
+  WEB
+  // IOS, ANDROID later, if store apps are ever added
+}
+
+/// One browser/device that has turned notifications on. Not named PushSubscription, which is the
+/// browser API type the client code also uses.
+model PushDevice {
+  id            String      @id @default(cuid())
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  channel       PushChannel @default(WEB)
+  endpoint      String      @db.Text
+  /// sha256 of endpoint; MySQL can't put a unique index on the full TEXT
+  endpointHash  String      @unique @db.Char(64)
+  p256dh        String
+  auth          String
+  /// Whoever is signed in on this device, if anyone. Cleared on sign-out and account deletion.
+  /// No relation, like Participant.userId; deleteAccount clears it explicitly.
+  userId        String?
+  awayGames     Boolean     @default(true)
+  news          Boolean     @default(true)
+  chronicles    Boolean     @default(true)
+  announcements Boolean     @default(true)
+  myTrips       Boolean     @default(true)
+  lastSuccessAt DateTime?
+  userAgent     String?     @db.Text
+
+  @@index([userId])
+}
+
+enum PushKind {
+  NEW_TRIP
+  EXTRA_BUS
+  FEW_SEATS
+  CANCEL_REMINDER
+  NEWS
+  CHRONICLE
+  ADMIN
+  TEST
+}
+
+/// One notification sent to some audience. Also the once-only guard for automatic pushes.
+/// eventId, busId and sentByUserId have no relation.
+model PushMessage {
+  id             String    @id @default(cuid())
+  createdAt      DateTime  @default(now())
+  kind           PushKind
+  /// e.g. "new-trip:123". Unique, so the same automatic push can never be sent twice,
+  /// even if two cron runs overlap. NULL for ADMIN and TEST.
+  onceKey        String?   @unique
+  title          String
+  body           String    @db.Text
+  url            String?
+  /// Human-readable audience for the admin history, e.g. "Bortaresor" or "Resenärer: Hammarby 14 mars, Buss 2"
+  audience       String
+  eventId        String?
+  busId          String?
+  sentByUserId   String?
+  recipientCount Int       @default(0)
+  deliveredCount Int       @default(0)
+  failedCount    Int       @default(0)
+  finishedAt     DateTime?
+
+  @@index([createdAt])
+}

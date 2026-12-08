@@ -7,6 +7,9 @@ import {
   StripePaymentStatus,
   type Membership
 } from "~/generated/prisma/client";
+import { createECDH, randomBytes } from "node:crypto";
+import { type PushTopics } from "~/utils/push";
+import { hashEndpoint } from "~/server/utils/push/endpoint";
 import { addDays, addMonths, subDays, subMonths } from "date-fns";
 import { DAY_MS } from "~/utils/ticketSales";
 import { type SiriusMatchInput } from "~/server/utils/rewind/sources/types";
@@ -337,4 +340,33 @@ export const createTicketGame = async (
     });
   }
   return game;
+};
+
+/** A browser that has turned notifications on, with real keys so payloads can be encrypted. */
+export const createPushDevice = async ({
+  userId = null,
+  topics = {},
+  host = "fcm"
+}: {
+  userId?: string | null;
+  topics?: Partial<PushTopics>;
+  host?: "fcm" | "apple";
+} = {}) => {
+  const n = next();
+  const endpoint =
+    host === "apple"
+      ? `https://web.push.apple.com/device-${n}`
+      : `https://fcm.googleapis.com/fcm/send/device-${n}`;
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  return prisma.pushDevice.create({
+    data: {
+      endpoint,
+      endpointHash: hashEndpoint(endpoint),
+      p256dh: ecdh.getPublicKey().toString("base64url"),
+      auth: randomBytes(16).toString("base64url"),
+      userId,
+      ...topics
+    }
+  });
 };

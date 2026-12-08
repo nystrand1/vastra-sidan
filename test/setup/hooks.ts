@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { resetEmailLimits } from "~/server/utils/accounts/emailLimits";
 import { settleLoginCodes } from "../helpers/auth";
 import { prisma, resetDatabase } from "../helpers/db";
+import { resetPushService } from "../mocks/pushService";
 import { resetRevalidatedPaths } from "../mocks/revalidate";
 import { resetSentEmails } from "../mocks/ses";
 import { server } from "../mocks/server";
@@ -25,6 +26,7 @@ beforeEach(async () => {
   await resetDatabase();
   resetFakeStripe();
   resetSentEmails();
+  resetPushService();
   resetRevalidatedPaths();
   resetEmailLimits();
   vi.mocked(captureException).mockClear();
