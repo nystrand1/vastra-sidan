@@ -56,6 +56,7 @@ export const AdminEventPage = () => {
           <p className="text-3xl">{event.title}</p>
           <div className="flex flex-col gap-2 md:flex-row">
             <DownloadPassengerListCsv
+              eventId={event.id}
               passengers={event.participants}
               title={event.title}
             />

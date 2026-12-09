@@ -32,6 +32,7 @@ import {
   SelectValue
 } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { adminAddParticipantSchema } from "~/utils/zodSchemas";
 
@@ -50,10 +51,12 @@ const defaultValues = {
 
 export const AddPassengerModal = ({
   eventId,
-  buses
+  buses,
+  triggerClassName
 }: {
   eventId: string;
   buses: Bus[];
+  triggerClassName?: string;
 }) => {
   const [open, setOpen] = useState(false);
   const utils = api.useUtils();
@@ -70,6 +73,7 @@ export const AddPassengerModal = ({
     try {
       await addParticipant(values);
       await utils.admin.getEvent.invalidate({ id: eventId });
+      await utils.admin.getEvents.invalidate();
       toast.success("Passagerare tillagd");
       form.reset({ ...defaultValues, eventId });
       setOpen(false);
@@ -94,7 +98,7 @@ export const AddPassengerModal = ({
       }}
     >
       <DialogTrigger asChild>
-        <Button className="w-fit">
+        <Button className={cn("h-11 w-fit", triggerClassName)}>
           <UserPlusIcon className="w-4 h-4" />
           Lägg till passagerare
         </Button>
@@ -242,7 +246,7 @@ export const AddPassengerModal = ({
             <Button
               disabled={form.formState.isSubmitting}
               type="submit"
-              className="w-full"
+              className="h-11 w-full"
             >
               Lägg till
             </Button>
