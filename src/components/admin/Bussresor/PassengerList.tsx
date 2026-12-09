@@ -182,7 +182,7 @@ export const PassengerList = ({
   return (
     <section
       aria-labelledby="passenger-list-heading"
-      className="flex flex-col gap-4 rounded-lg border border-slate-600 p-4"
+      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
     >
       <h3 id="passenger-list-heading" className="text-xl font-semibold">
         Passagerare
@@ -263,7 +263,7 @@ export const PassengerList = ({
             <li
               key={row.id}
               onClick={() => open(passenger.id)}
-              className="flex cursor-pointer flex-col gap-1 rounded-lg border border-slate-600 p-3"
+              className="flex cursor-pointer flex-col gap-1 rounded-lg border border-slate-700 bg-slate-900 p-3"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <PassengerLink eventId={eventId} passenger={passenger} />

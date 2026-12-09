@@ -18,7 +18,7 @@ export const TripBuses = ({
   return (
     <section
       aria-labelledby="trip-buses-heading"
-      className="flex flex-col gap-4 rounded-lg border border-slate-600 p-4"
+      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h3 id="trip-buses-heading" className="text-xl font-semibold">
@@ -40,7 +40,7 @@ export const TripBuses = ({
                 onClick={() => onSelectBus(selected ? null : bus.name)}
                 className={cn(
                   "w-full rounded-md border p-2 text-left hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400",
-                  selected ? "border-blue-500 bg-slate-700" : "border-transparent bg-slate-800"
+                  selected ? "border-blue-500 bg-slate-700" : "border-slate-700 bg-slate-900"
                 )}
               >
                 <BusTileContent bus={bus} />
