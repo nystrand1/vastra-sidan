@@ -12,7 +12,7 @@ export const PassengerTransfers = ({
   return (
     <section
       aria-labelledby="passenger-transfers-heading"
-      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
+      className="flex flex-col gap-4 rounded-xl bg-slate-800 p-4"
     >
       <h3 id="passenger-transfers-heading" className="text-xl font-semibold">
         Överlåtelser

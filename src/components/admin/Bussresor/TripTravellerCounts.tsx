@@ -23,7 +23,7 @@ const Group = ({ title, passengers }: { title: string; passengers: TripPassenger
 export const TripTravellerCounts = ({ passengers }: { passengers: TripPassenger[] }) => (
   <section
     aria-labelledby="trip-travellers-heading"
-    className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
+    className="flex flex-col gap-4 rounded-xl bg-slate-800 p-4"
   >
     <h3 id="trip-travellers-heading" className="flex items-baseline justify-between text-xl font-semibold">
       <span>Resenärer</span>

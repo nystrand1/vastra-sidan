@@ -182,7 +182,7 @@ export const PassengerList = ({
   return (
     <section
       aria-labelledby="passenger-list-heading"
-      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
+      className="flex flex-col gap-4 rounded-xl bg-slate-800 p-4"
     >
       <h3 id="passenger-list-heading" className="text-xl font-semibold">
         Passagerare

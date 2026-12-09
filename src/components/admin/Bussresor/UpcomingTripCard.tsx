@@ -14,7 +14,7 @@ export type AdminTrip = RouterOutputs["admin"]["getEvents"][number];
 export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) => {
   const { taken, seats, full } = seatTotals(trip.buses);
   const sport = sportLabel(trip.sport);
-  const cancelled = !trip.active;
+  const unpublished = !trip.active;
   const meta = [
     sport,
     `${formatSwedishTime(trip.date, "EEEE HH:mm", { locale: sv })} · ${relativeDay(trip.date, now)}`
@@ -24,10 +24,7 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
 
   return (
     <li
-      className={cn(
-        "flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4",
-        cancelled && "border-dashed border-slate-500 opacity-70"
-      )}
+      className={cn("flex flex-col gap-4 rounded-xl bg-slate-800 p-4", unpublished && "opacity-70")}
     >
       <div className="flex items-center gap-3">
         <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md bg-slate-900">
@@ -40,10 +37,7 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
         </div>
         <div className="min-w-0">
           <h4 className="text-lg font-semibold">
-            <Link
-              href={`/admin/events/${trip.id}`}
-              className={cn("hover:underline", cancelled && "line-through")}
-            >
+            <Link href={`/admin/events/${trip.id}`} className="hover:underline">
               {tripHeading(trip.title)}
             </Link>
           </h4>
@@ -51,9 +45,9 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
         </div>
       </div>
 
-      {cancelled ? (
+      {unpublished ? (
         <p className="text-sm">
-          <strong>Inställd.</strong> Inte publicerad i WordPress.
+          <strong>Inte publicerad</strong> i WordPress.
           {trip.passengerCount > 0 && ` ${trip.passengerCount} passagerare kvar.`}
         </p>
       ) : (

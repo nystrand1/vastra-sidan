@@ -45,7 +45,7 @@ export const PassengerBusPicker = ({
   return (
     <section
       aria-labelledby="passenger-bus-heading"
-      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
+      className="flex flex-col gap-4 rounded-xl bg-slate-800 p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <h3 id="passenger-bus-heading" className="text-xl font-semibold">

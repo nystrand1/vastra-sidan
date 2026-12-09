@@ -1,19 +1,19 @@
-export const HiddenCancelledNote = ({
-  cancelledCount,
+export const HiddenUnpublishedNote = ({
+  unpublishedCount,
   showing,
   onToggle
 }: {
-  cancelledCount: number;
+  unpublishedCount: number;
   showing: boolean;
   onToggle: () => void;
 }) => {
-  if (cancelledCount === 0) return null;
+  if (unpublishedCount === 0) return null;
 
   const text = showing
-    ? "Inställda resor visas."
-    : cancelledCount === 1
-      ? "1 inställd resa dold."
-      : `${cancelledCount} inställda resor dolda.`;
+    ? "Opublicerade resor visas."
+    : unpublishedCount === 1
+      ? "1 opublicerad resa dold."
+      : `${unpublishedCount} opublicerade resor dolda.`;
 
   return (
     <p className="text-sm text-slate-400">
