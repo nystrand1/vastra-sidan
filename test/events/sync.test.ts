@@ -189,4 +189,26 @@ describe("syncing away games from WordPress", () => {
 
     expect(await activeById()).toEqual({ "1": true, "2": true });
   });
+
+  it("gives up and deactivates nothing when WordPress keeps returning the same cursor", async () => {
+    wordpressReturns([awayGame(1, true), awayGame(2, true)]);
+    await cronCaller({ wordpress: apolloClient }).cron.syncEvents();
+
+    server.use(
+      http.post("http://wordpress.test/graphql", () =>
+        HttpResponse.json({
+          data: {
+            awayGames: {
+              __typename: "RootQueryToAwaygameConnection",
+              pageInfo: pageInfo(true, "same"),
+              nodes: [awayGame(1, true)]
+            }
+          }
+        })
+      )
+    );
+    await expect(cronCaller({ wordpress: apolloClient }).cron.syncEvents()).rejects.toThrow();
+
+    expect(await activeById()).toEqual({ "1": true, "2": true });
+  });
 });

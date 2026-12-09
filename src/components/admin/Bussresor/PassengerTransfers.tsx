@@ -21,7 +21,7 @@ export const PassengerTransfers = ({
         {transfers.map((transfer, index) => (
           <li key={index} className="flex flex-col gap-1 text-sm">
             <span className="text-slate-400">
-              {formatSwedishTime(transfer.createdAt, "d MMM yyyy", { locale: sv })} kl.{" "}
+              {formatSwedishTime(transfer.createdAt, "d MMM yyyy", { locale: sv }).replace(".", "")} kl.{" "}
               {formatSwedishTime(transfer.createdAt, "HH:mm")}
             </span>
             <span className="break-words">

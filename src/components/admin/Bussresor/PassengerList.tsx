@@ -224,7 +224,7 @@ export const PassengerList = ({
         {selectedBus && (
           <button
             type="button"
-            className="w-fit text-sm text-blue-300 hover:underline"
+            className="inline-flex min-h-11 w-fit items-center text-sm text-blue-300 hover:underline"
             onClick={() => onSelectBus(null)}
           >
             Visa alla bussar
@@ -274,8 +274,9 @@ export const PassengerList = ({
                 {passenger.bus}
                 {passenger.phone && ` · ${passenger.phone}`}
               </p>
-              <p className="break-all text-sm text-slate-400">
-                {passenger.email && `${passenger.email} · `}anmäld {bookedText(passenger)}
+              <p className="text-sm text-slate-400">
+                {passenger.email && <span className="[overflow-wrap:anywhere]">{passenger.email} · </span>}
+                <span className="whitespace-nowrap">anmäld {bookedText(passenger)}</span>
               </p>
             </li>
           );

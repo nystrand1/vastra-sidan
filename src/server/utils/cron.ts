@@ -64,6 +64,8 @@ export const makeRequest = async <T>(
   }
 };
 
+const MAX_AWAY_GAME_PAGES = 50;
+
 type AwayGame = GetAwayGamesQuery["awayGames"]["nodes"][0];
 
 /** Every away game in WordPress, all pages. Throws if any page fails, so callers never act on a partial list. */
@@ -73,7 +75,14 @@ export const fetchAllAwayGames = async (
   const first = await client.query({ query: GetAwayGamesDocument });
   let awayGames = first.data.awayGames.nodes;
   let { hasNextPage, endCursor } = first.data.awayGames.pageInfo;
+  let lastCursor: string | null | undefined;
+  let pages = 1;
   while (hasNextPage) {
+    if (!endCursor || endCursor === lastCursor || pages >= MAX_AWAY_GAME_PAGES) {
+      throw new Error("WordPress away game paging did not finish");
+    }
+    lastCursor = endCursor;
+    pages += 1;
     const next = await client.query({
       query: GetAwayGamesDocument,
       variables: { after: endCursor }

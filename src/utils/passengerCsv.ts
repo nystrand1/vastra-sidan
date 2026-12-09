@@ -41,5 +41,5 @@ export const downloadCsv = (content: string, fileName: string): void => {
   link.href = url;
   link.download = fileName;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 };

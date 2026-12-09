@@ -40,7 +40,7 @@ export const AdminParticipantPage = () => {
 
   const meta = [
     participant.bus?.name,
-    `anmäld ${formatSwedishTime(participant.createdAt, "d MMM yyyy", { locale: sv })} kl. ${formatSwedishTime(participant.createdAt, "HH:mm")}`
+    `anmäld ${formatSwedishTime(participant.createdAt, "d MMM yyyy", { locale: sv }).replace(".", "")} kl. ${formatSwedishTime(participant.createdAt, "HH:mm")}`
   ]
     .filter(Boolean)
     .join(" · ");

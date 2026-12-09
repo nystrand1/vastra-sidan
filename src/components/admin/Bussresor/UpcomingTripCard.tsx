@@ -39,14 +39,14 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
           </span>
         </div>
         <div className="min-w-0">
-          <h3 className="text-lg font-semibold">
+          <h4 className="text-lg font-semibold">
             <Link
               href={`/admin/events/${trip.id}`}
               className={cn("hover:underline", cancelled && "line-through")}
             >
               {tripHeading(trip.title)}
             </Link>
-          </h3>
+          </h4>
           <p className="text-sm text-slate-400">{meta}</p>
         </div>
       </div>

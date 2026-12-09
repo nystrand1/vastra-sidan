@@ -103,7 +103,7 @@ export const AddPassengerModal = ({
           Lägg till passagerare
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Lägg till passagerare</DialogTitle>
         </DialogHeader>
@@ -215,7 +215,7 @@ export const AddPassengerModal = ({
               control={form.control}
               name="member"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
+                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2 min-h-11">
                   <FormControl>
                     <Checkbox
                       onCheckedChange={field.onChange}
@@ -231,7 +231,7 @@ export const AddPassengerModal = ({
               control={form.control}
               name="youth"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
+                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2 min-h-11">
                   <FormControl>
                     <Checkbox
                       onCheckedChange={field.onChange}
