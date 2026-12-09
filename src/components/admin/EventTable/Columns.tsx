@@ -75,6 +75,6 @@ export const columns: ColumnDef<Event>[] = [
         </Button>
       )
     },
-    accessorFn: (row) => row.participants.length
+    accessorFn: (row) => row.passengerCount
   },
 ]

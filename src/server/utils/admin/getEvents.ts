@@ -1,4 +1,5 @@
 import { prisma } from "~/server/db";
+import { compareBusNames, type AdminBus } from "~/utils/adminTrips";
 import { busesWithBookedSeats } from "../busCapacity";
 import { paidPassengerQuery } from "../queryConstants/paidPassengerQuery";
 
@@ -10,19 +11,28 @@ export const adminEventFormatter = (event: Event) => {
     id: event.id,
     date: event.date,
     title: event.name,
-    participants: event.participants.map(participant => ({
-      id: participant.id,
-    })),
-    buses: event.buses.map(bus => ({
-      id: bus.id,
-    }))
+    active: event.active,
+    sport: event.sport,
+    passengerCount: event.participants.length,
+    buses: event.buses
+      .map((bus): AdminBus => ({
+        id: bus.id,
+        name: bus.name,
+        seats: bus.seats,
+        // Seats taken, including unpaid bookings waiting for their payment
+        passengers: bus._count.passengers
+      }))
+      .sort((a, b) => compareBusNames(a.name, b.name))
   }
 }
 
 export const getEvents = async () => {
   const events = await prisma.vastraEvent.findMany({
     include: {
-      participants: paidPassengerQuery,
+      participants: {
+        where: { ...paidPassengerQuery.where, busId: { not: null } },
+        select: { id: true }
+      },
       ...busesWithBookedSeats()
     },
     orderBy: {
