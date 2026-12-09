@@ -36,7 +36,7 @@ export default function AdminEvent() {
   const visible = showCancelled ? upcoming : upcoming.filter((trip) => trip.active);
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pb-10">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 pb-10">
       <div className="flex flex-col gap-2">
         <nav aria-label="Brödsmulor" className="text-sm text-slate-400">
           <Link href="/admin" className="hover:underline">
