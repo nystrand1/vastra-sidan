@@ -2,18 +2,21 @@ import {
   MembershipType,
   type Bus,
   type Prisma,
+  type PrismaClient,
   type VastraEvent
 } from "~/generated/prisma/client";
 import { captureException } from "@sentry/nextjs";
 import { type inferAsyncReturnType } from "@trpc/server";
-import { parseISO } from "date-fns";
+import { parseISO, subDays } from "date-fns";
 import { fromZonedTime } from "date-fns-tz";
 import { env } from "~/env.mjs";
 import {
+  GetAwayGamesDocument,
   type GetAwayGamesQuery,
   type GetMembershipsQuery
 } from "~/types/wordpresstypes/graphql";
 import { type createTRPCContext } from "../api/trpc";
+import { type apolloClient } from "./apolloClient";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { sv } from "date-fns/locale/sv";
 
@@ -61,7 +64,62 @@ export const makeRequest = async <T>(
   }
 };
 
+const MAX_AWAY_GAME_PAGES = 50;
+
 type AwayGame = GetAwayGamesQuery["awayGames"]["nodes"][0];
+
+/** Every away game in WordPress, all pages. Throws if any page fails, so callers never act on a partial list. */
+export const fetchAllAwayGames = async (
+  client: typeof apolloClient
+): Promise<AwayGame[]> => {
+  const first = await client.query({ query: GetAwayGamesDocument });
+  let awayGames = first.data.awayGames.nodes;
+  let { hasNextPage, endCursor } = first.data.awayGames.pageInfo;
+  let lastCursor: string | null | undefined;
+  let pages = 1;
+  while (hasNextPage) {
+    if (!endCursor || endCursor === lastCursor || pages >= MAX_AWAY_GAME_PAGES) {
+      throw new Error("WordPress away game paging did not finish");
+    }
+    lastCursor = endCursor;
+    pages += 1;
+    const next = await client.query({
+      query: GetAwayGamesDocument,
+      variables: { after: endCursor }
+    });
+    awayGames = [...awayGames, ...next.data.awayGames.nodes];
+    ({ hasNextPage, endCursor } = next.data.awayGames.pageInfo);
+  }
+  return awayGames;
+};
+
+/**
+ * Makes active trips inactive when WordPress no longer returns them (trashed or deleted there).
+ * Trips that departed more than a week ago are left alone, since the sync doesn't fetch them.
+ * @returns the ids of the trips that were deactivated.
+ */
+export const deactivateMissingTrips = async (
+  prisma: PrismaClient,
+  fetchedIds: string[],
+  now = new Date()
+): Promise<string[]> => {
+  const missing = await prisma.vastraEvent.findMany({
+    where: {
+      active: true,
+      date: { gt: subDays(now, 7) },
+      id: { notIn: fetchedIds }
+    },
+    select: { id: true }
+  });
+  const ids = missing.map(({ id }) => id);
+  if (ids.length > 0) {
+    await prisma.vastraEvent.updateMany({
+      where: { id: { in: ids } },
+      data: { active: false }
+    });
+  }
+  return ids;
+};
 
 export const awayGameMapper = ({ awayGameFields, id, status }: AwayGame) => ({
   ...awayGameFields,

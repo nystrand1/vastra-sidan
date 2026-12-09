@@ -3,6 +3,7 @@ import { useAppSession } from "~/utils/authClient";
 import { ButtonLink } from "~/components/atoms/ButtonLink/ButtonLink";
 import Card from "~/components/atoms/CardLink/CardLink";
 import { api } from "~/utils/api";
+import { isUpcoming } from "~/utils/adminTrips";
 import { featureFlags } from "~/utils/featureFlags";
 
 export default function Admin() {
@@ -20,8 +21,7 @@ export default function Admin() {
   if (!events || !members) {
     return <p className="text-center">Laddar...</p>
   }
-  const today = new Date();
-  const upcomingEvents = events.filter((event) => new Date(event.date) > today)
+  const upcomingEvents = events.filter((event) => event.active && isUpcoming(event.date))
 
   return (
     <div className="flex flex-col md:flex-row justify-center align-middle gap-4">

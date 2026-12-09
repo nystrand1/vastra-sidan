@@ -1,4 +1,5 @@
 import { prisma } from "~/server/db";
+import { compareBusNames } from "~/utils/adminTrips";
 import { seatHoldingPassengerWhere } from "../busCapacity";
 import { paidPassengerQuery } from "../queryConstants/paidPassengerQuery";
 
@@ -6,21 +7,24 @@ type Event = Awaited<ReturnType<typeof getEvent>>;
 
 export const adminSingleEventFormatter = (event: Event) => {
   // Create a bus lookup map
-  const busMap = new Map(event.buses.map((bus) => [bus.id, bus.name]));
+  const buses = [...event.buses].sort((a, b) => compareBusNames(a.name, b.name));
+  const busMap = new Map(buses.map((bus) => [bus.id, bus.name]));
 
   return {
     id: event.id,
     date: event.date,
     title: event.name,
     description: event.description,
-    buses: event.buses.map((bus) => ({
+    active: event.active,
+    sport: event.sport,
+    buses: buses.map((bus) => ({
       id: bus.id,
       name: bus.name,
       seats: bus.seats,
       // Seats taken, including unpaid bookings waiting for their payment
       passengers: bus._count.passengers,
     })),
-    participants: event.buses
+    participants: buses
       .flatMap((bus) => bus.passengers)
       .map((passenger) => ({
         id: passenger.id,
@@ -54,9 +58,6 @@ export const getEvent = async (id: string) => {
               }
             }
           }
-        },
-        orderBy: {
-          name: "asc"
         }
       }
     }

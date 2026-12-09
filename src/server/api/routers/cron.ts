@@ -1,4 +1,4 @@
-import { captureException } from "@sentry/nextjs";
+import { captureException, captureMessage } from "@sentry/nextjs";
 import { isBefore, subDays } from "date-fns";
 import { z } from "zod";
 import { createTRPCRouter, cronProcedure } from "~/server/api/trpc";
@@ -20,15 +20,14 @@ import { syncTicketSales } from "~/server/utils/ticketSales";
 import {
   awayGameMapper,
   awayGameToEvent,
+  deactivateMissingTrips,
+  fetchAllAwayGames,
   upsertBus,
   upsertEvent,
   upsertMembership,
   wpMembershipToMembership
 } from "~/server/utils/cron";
-import {
-  GetAwayGamesDocument,
-  GetMembershipsDocument
-} from "~/types/wordpresstypes/graphql";
+import { GetMembershipsDocument } from "~/types/wordpresstypes/graphql";
 
 export const cronRouter = createTRPCRouter({
   releaseExpiredSeatHolds: cronProcedure.mutation(async ({ ctx }) => {
@@ -45,11 +44,10 @@ export const cronRouter = createTRPCRouter({
   }),
   syncEvents: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing events");
-    const { data: gqlRes } = await ctx.apolloClient.query({
-      query: GetAwayGamesDocument
-    });
-    console.info("Fetched events from WP", JSON.stringify(gqlRes, null, 2));
-    const awayGames = gqlRes.awayGames.nodes
+    // Throws if any page fails, before anything is written
+    const posts = await fetchAllAwayGames(ctx.apolloClient);
+    console.info("Fetched events from WP", JSON.stringify(posts, null, 2));
+    const awayGames = posts
       // filter out games that are older than a week
       .filter(({ awayGameFields }) =>
         isBefore(subDays(new Date(), 7), new Date(awayGameFields.date))
@@ -74,8 +72,19 @@ export const cronRouter = createTRPCRouter({
     const changedEventIds = awayGames
       .filter((_, i) => changed[i])
       .map(({ event }) => event.id);
-    if (changedEventIds.length > 0) {
-      await revalidatePages(awayGamePaths(changedEventIds));
+    let deactivatedIds: string[] = [];
+    if (posts.length === 0) {
+      // An empty answer is more likely a WordPress problem than every trip being deleted
+      captureMessage("WordPress returned no away games");
+    } else {
+      deactivatedIds = await deactivateMissingTrips(
+        ctx.prisma,
+        posts.map(({ id }) => id.toString())
+      );
+    }
+    const revalidateIds = [...changedEventIds, ...deactivatedIds];
+    if (revalidateIds.length > 0) {
+      await revalidatePages(awayGamePaths(revalidateIds));
     }
     try {
       await announceSyncedTrips(ctx.prisma, before, syncedIds);

@@ -32,6 +32,7 @@ import {
   SelectValue
 } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { adminAddParticipantSchema } from "~/utils/zodSchemas";
 
@@ -50,10 +51,12 @@ const defaultValues = {
 
 export const AddPassengerModal = ({
   eventId,
-  buses
+  buses,
+  triggerClassName
 }: {
   eventId: string;
   buses: Bus[];
+  triggerClassName?: string;
 }) => {
   const [open, setOpen] = useState(false);
   const utils = api.useUtils();
@@ -70,6 +73,7 @@ export const AddPassengerModal = ({
     try {
       await addParticipant(values);
       await utils.admin.getEvent.invalidate({ id: eventId });
+      await utils.admin.getEvents.invalidate();
       toast.success("Passagerare tillagd");
       form.reset({ ...defaultValues, eventId });
       setOpen(false);
@@ -94,12 +98,12 @@ export const AddPassengerModal = ({
       }}
     >
       <DialogTrigger asChild>
-        <Button className="w-fit">
+        <Button className={cn("h-11 w-fit", triggerClassName)}>
           <UserPlusIcon className="w-4 h-4" />
           Lägg till passagerare
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Lägg till passagerare</DialogTitle>
         </DialogHeader>
@@ -211,7 +215,7 @@ export const AddPassengerModal = ({
               control={form.control}
               name="member"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
+                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2 min-h-11">
                   <FormControl>
                     <Checkbox
                       onCheckedChange={field.onChange}
@@ -227,7 +231,7 @@ export const AddPassengerModal = ({
               control={form.control}
               name="youth"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
+                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2 min-h-11">
                   <FormControl>
                     <Checkbox
                       onCheckedChange={field.onChange}
@@ -242,7 +246,7 @@ export const AddPassengerModal = ({
             <Button
               disabled={form.formState.isSubmitting}
               type="submit"
-              className="w-full"
+              className="h-11 w-full"
             >
               Lägg till
             </Button>
