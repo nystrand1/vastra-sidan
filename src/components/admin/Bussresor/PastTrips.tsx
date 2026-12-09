@@ -25,7 +25,7 @@ import { cn } from "~/lib/utils";
 import { compareBusNames, pastYearOptions, seatTotals, sportLabel, tripHeading } from "~/utils/adminTrips";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { SeatBar } from "./BusTile";
-import { HiddenCancelledNote } from "./HiddenCancelledNote";
+import { HiddenUnpublishedNote } from "./HiddenUnpublishedNote";
 import { type AdminTrip } from "./UpcomingTripCard";
 
 const PAGE_SIZE = 10;
@@ -63,7 +63,7 @@ const busesText = (trip: AdminTrip) =>
   trip.buses.length === 1 ? "1 buss" : `${trip.buses.length} bussar`;
 
 const Registered = ({ trip, label }: { trip: AdminTrip; label?: string }) => {
-  if (!trip.active) return <span className="text-red-400">Inställd</span>;
+  if (!trip.active) return <span className="text-amber-300">Inte publicerad</span>;
   const { taken, seats } = seatTotals(trip.buses);
   return (
     <span className="flex items-center gap-2">
@@ -99,7 +99,7 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
     [trips, now]
   );
   const [year, setYear] = useState<number | "all">(defaultYear);
-  const [showCancelled, setShowCancelled] = useState(false);
+  const [showUnpublished, setShowUnpublished] = useState(false);
   const [sort, setSort] = useState<Sort>({ id: "date", desc: true });
   const [pageIndex, setPageIndex] = useState(0);
 
@@ -110,10 +110,10 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
         : trips.filter((trip) => Number(formatSwedishTime(trip.date, "yyyy")) === year),
     [trips, year]
   );
-  const cancelledCount = inYear.filter((trip) => !trip.active).length;
+  const unpublishedCount = inYear.filter((trip) => !trip.active).length;
   const shown = useMemo(
-    () => (showCancelled ? inYear : inYear.filter((trip) => trip.active)),
-    [inYear, showCancelled]
+    () => (showUnpublished ? inYear : inYear.filter((trip) => trip.active)),
+    [inYear, showUnpublished]
   );
 
   // Ties on bus count, seats taken and name fall back to newest first.
@@ -222,7 +222,7 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
                 <li
                   key={row.id}
                   onClick={() => open(trip.id)}
-                  className="flex cursor-pointer flex-col gap-1 rounded-xl border border-slate-700 bg-slate-800 p-3"
+                  className="flex cursor-pointer flex-col gap-1 rounded-xl bg-slate-800 p-3"
                 >
                   <div>
                     <TripName trip={trip} />
@@ -237,7 +237,7 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
             })}
           </ul>
 
-          <div className="hidden rounded-md border border-slate-700 bg-slate-800 md:block">
+          <div className="hidden rounded-xl bg-slate-800 md:block">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -291,11 +291,11 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <HiddenCancelledNote
-              cancelledCount={cancelledCount}
-              showing={showCancelled}
+            <HiddenUnpublishedNote
+              unpublishedCount={unpublishedCount}
+              showing={showUnpublished}
               onToggle={() => {
-                setShowCancelled((value) => !value);
+                setShowUnpublished((value) => !value);
                 setPageIndex(0);
               }}
             />

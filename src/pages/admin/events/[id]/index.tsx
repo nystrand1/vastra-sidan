@@ -74,7 +74,7 @@ export const AdminEventPage = () => {
           <h2 className="text-3xl">{event.title}</h2>
           <p className="text-sm text-slate-400">
             {meta}
-            {!event.active && <span className="text-red-400"> · Inställd</span>}
+            {!event.active && <span className="text-amber-300"> · Inte publicerad</span>}
           </p>
         </div>
         <div className="hidden gap-2 md:flex">{actions}</div>

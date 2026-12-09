@@ -13,7 +13,7 @@ Admins open `/admin/events` mainly to do two things before a trip:
    a host is just a passenger added by an admin (0 kr, via `addParticipant`).
 2. **Download the passenger list (CSV)**, print it, and check people off as they board.
 
-Today the list shows every trip ever, cancelled ones included, in one flat table with no seat
+Today the list shows every trip ever, unpublished ones included, in one flat table with no seat
 counts, and both actions are two clicks away on the trip page. Trips with 10–12 buses are
 normal for big games, and the trip page's bus filter is a plain dropdown. The pages also work
 poorly on a phone, which is where admins are when people board.
@@ -21,7 +21,7 @@ poorly on a phone, which is where admins are when people board.
 ## Goals
 
 - Upcoming trips are on top, each with its seat count and the two main actions right on it.
-- Cancelled trips (unpublished, made private or deleted in WordPress) are hidden by default but
+- Unpublished trips (drafts, made private or deleted in WordPress) are hidden by default but
   one click away.
 - Every page works at 12 buses and ~600 passengers.
 - Every page works on a phone (375 px wide) as well as on desktop.
@@ -38,7 +38,7 @@ poorly on a phone, which is where admins are when people board.
 
 ## Anti-goals (a failure even if it "works")
 
-- An admin can't find a cancelled trip, or can't open its passenger list.
+- An admin can't find an unpublished trip, or can't open its passenger list.
 - The CSV changes columns or order, so a printed list looks different from before.
 - An admin can add a passenger to a full bus, or move someone onto one.
 - On a phone, downloading the list or adding a passenger needs horizontal scrolling or zooming.
@@ -60,10 +60,11 @@ My call; the request handed over the how.
 
 ## Definitions used throughout
 
-- **Cancelled** = `VastraEvent.active === false`, which means the trip was unpublished (draft),
+- **Unpublished** = `VastraEvent.active === false`, which means the trip was unpublished (draft),
   made private or deleted in WordPress. The first two already sync as inactive: `active` is true
   only for status `publish` (`src/server/utils/cron.ts`, `awayGameToEvent`). Deleting needs the
-  sync change below. Shown as "Inställd".
+  sync change below. Shown as "Inte publicerad". "Inställd" is kept for a trip an admin cancels
+  and refunds on the site (a planned feature); when both apply, "Inställd" wins.
 - **Upcoming** = the trip's departure day (Europe/Stockholm) is today or later. A trip stays
   under "Kommande" for the whole departure day, so it's still on top while people board.
   **Past** = everything else. Put this in one helper and use it on `/admin` too (below).
@@ -151,7 +152,7 @@ stays on the site and can still be booked. After this change:
 
 ### `/admin` (`src/pages/admin/index.tsx`)
 
-The "upcoming trips" count uses the shared Upcoming helper and leaves out cancelled trips.
+The "upcoming trips" count uses the shared Upcoming helper and leaves out unpublished trips.
 
 ## Shared pieces
 
@@ -202,13 +203,12 @@ Each card (active trip):
   so they stack when the card is narrow). On a phone all three stack, full width.
 - No status badge.
 
-Cancelled upcoming trips are hidden. Under the cards: "1 inställd resa dold." /
-"N inställda resor dolda." with a "Visa" link. When shown, the line reads "Inställda resor
-visas." with "Dölj". A cancelled card has a dashed border and reduced opacity, its heading struck
-through (still a link), no seat bar, no buttons, and the text "**Inställd.** Inte publicerad
-i WordPress." followed by "N passagerare kvar." when `passengerCount` > 0 (my call: so admins see
+Unpublished upcoming trips are hidden. Under the cards: "1 opublicerad resa dold." /
+"N opublicerade resor dolda." with a "Visa" link. When shown, the line reads "Opublicerade resor
+visas." with "Dölj". An unpublished card has reduced opacity, no seat bar, no buttons, and the
+text "**Inte publicerad** i WordPress." followed by "N passagerare kvar." when `passengerCount` > 0 (my call: so admins see
 there are people to contact or refund; it includes admin-added passengers, so it doesn't say
-"betalda"). If there are no cancelled upcoming trips, don't show the line.
+"betalda"). If there are no unpublished upcoming trips, don't show the line.
 
 If there are no upcoming trips at all, show "Inga kommande resor."
 
@@ -225,18 +225,18 @@ Desktop: a table, sortable by every column, 10 rows per page.
 | Match   | Event name as a link to the trip page, sport after it (small, muted) when known | name |
 | Datum   | `<weekday> <d> <mon> <yyyy>` | date (default, newest first) |
 | Bussar  | Number of buses | count, then date |
-| Anmälda | Small bar plus "X/Y"; a cancelled trip shows "Inställd" in red instead | seats taken, then date |
+| Anmälda | Small bar plus "X/Y"; an unpublished trip shows "Inte publicerad" in amber instead | seats taken, then date |
 
 The whole row is clickable, as today; the name is also a real link for the keyboard.
 Header buttons carry `aria-sort`.
 
 Mobile: the same rows as a list of tappable cards (heading + sport, "date · N bussar", bar +
-"X/Y anmälda" or "Inställd"), with a "Sortera" select above the list, label above the field:
+"X/Y anmälda" or "Inte publicerad"), with a "Sortera" select above the list, label above the field:
 "Datum, senaste först", "Datum, äldsta först", "Match A–Ö", "Flest anmälda", "Flest bussar".
 
-Cancelled past trips are hidden with the same "… dolda · Visa" line, shown under the table on
+Unpublished past trips are hidden with the same "… dolda · Visa" line, shown under the table on
 the left. On the right: "Visar 1–10 av 37", "Föregående", "Nästa". Changing the year, the
-sort or the cancelled toggle goes back to page 1.
+sort or the unpublished toggle goes back to page 1.
 
 ## Page 2: Trip `/admin/events/[id]`
 
@@ -246,8 +246,8 @@ Keep `getServerSideProps` (404 for an unknown id).
 
 Breadcrumb "Admin / Bortaresor / <name>", h1 = event name, meta line:
 `[Sport · ]<weekday> <d> <month> <yyyy> · avgång <HH:mm>[ · om N dagar]`. No status badge.
-A cancelled trip ends the meta line with "· Inställd" in red text (my call: not a badge,
-just so nobody adds hosts to a cancelled trip by mistake).
+An unpublished trip ends the meta line with "· Inte publicerad" in amber text (my call: not a
+badge, just so nobody adds hosts to an unpublished trip by mistake).
 
 Desktop: **Ladda ner passagerarlista** (primary) and **Lägg till passagerare** on the right of
 the header. On a phone they are not in the header; they sit in the Bussar card (below).
@@ -334,7 +334,7 @@ email and changing bus.
 
 ## Must keep (today's features, all still there)
 
-- **Overview:** every trip reachable (cancelled ones via the toggle), sort by name, date,
+- **Overview:** every trip reachable (unpublished ones via the toggle), sort by name, date,
   number of buses and number of passengers, paging, click a row to open the trip.
 - **Trip page:** CSV with the same columns; add passenger with first name, last name, email,
   phone, bus, Övrigt, Medlem, Ungdom and the full-bus error; the four member/youth counts; filter
@@ -356,7 +356,7 @@ email and changing bus.
 - Unit tests for the pure helpers: Upcoming (including a trip departing earlier today),
   card heading, natural bus sort, and `buildPassengerCsv` (quoting, column order, sort order).
 - By hand in a browser at 375, 768 and 1280 px: an upcoming trip with 12 buses, a trip with one
-  bus, a cancelled trip with and without paid passengers, a past year with more than 10 trips,
+  bus, an unpublished trip with and without paid passengers, a past year with more than 10 trips,
   adding a passenger from an overview card and from the trip page, downloading the CSV from
   both, changing bus to a full bus (refused) and to a free one.
 
@@ -364,8 +364,9 @@ email and changing bus.
 
 - Component structure and file names (e.g. `src/components/admin/Bussresor/…`), and whether
   the overview cards and past-trip table live in one file or several.
-- Exact Tailwind classes. The mockup's colours are Tailwind's slate (900 ground, 800 cards,
-  700/600 borders, 400 muted text), blue-500 bars, orange-500/300 for full, and the site's
+- Exact Tailwind classes. The mockup's colours are Tailwind's slate (900 ground, 800 cards
+  with no border, like the site's other cards, 700/600 borders on tiles and dividers, 400 muted
+  text), blue-500 bars, orange-500/300 for full, and the site's
   existing primary for primary buttons; use the theme tokens the admin already uses where
   they exist.
 - How the Swedish dates are formatted, as long as it goes through the existing

@@ -18,7 +18,7 @@ export const TripBuses = ({
   return (
     <section
       aria-labelledby="trip-buses-heading"
-      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
+      className="flex flex-col gap-4 rounded-xl bg-slate-800 p-4"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h3 id="trip-buses-heading" className="text-xl font-semibold">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { HiddenCancelledNote } from "~/components/admin/Bussresor/HiddenCancelledNote";
+import { HiddenUnpublishedNote } from "~/components/admin/Bussresor/HiddenUnpublishedNote";
 import { PastTrips } from "~/components/admin/Bussresor/PastTrips";
 import { UpcomingTripCard } from "~/components/admin/Bussresor/UpcomingTripCard";
 import { Role } from "~/generated/prisma/browser";
@@ -10,7 +10,7 @@ import { useAppSession } from "~/utils/authClient";
 
 export default function AdminEvent() {
   const { user } = useAppSession();
-  const [showCancelled, setShowCancelled] = useState(false);
+  const [showUnpublished, setShowUnpublished] = useState(false);
 
   const { data: events } = api.admin.getEvents.useQuery(undefined, {
     enabled: !!user && user.role === Role.ADMIN,
@@ -32,8 +32,8 @@ export default function AdminEvent() {
     return <p className="text-center">Laddar...</p>;
   }
 
-  const cancelledCount = upcoming.filter((trip) => !trip.active).length;
-  const visible = showCancelled ? upcoming : upcoming.filter((trip) => trip.active);
+  const unpublishedCount = upcoming.filter((trip) => !trip.active).length;
+  const visible = showUnpublished ? upcoming : upcoming.filter((trip) => trip.active);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 pb-10">
@@ -63,10 +63,10 @@ export default function AdminEvent() {
             ))}
           </ul>
         )}
-        <HiddenCancelledNote
-          cancelledCount={cancelledCount}
-          showing={showCancelled}
-          onToggle={() => setShowCancelled((value) => !value)}
+        <HiddenUnpublishedNote
+          unpublishedCount={unpublishedCount}
+          showing={showUnpublished}
+          onToggle={() => setShowUnpublished((value) => !value)}
         />
       </section>
 
