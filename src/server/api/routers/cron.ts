@@ -1,6 +1,19 @@
+import { captureException } from "@sentry/nextjs";
 import { isBefore, subDays } from "date-fns";
+import { z } from "zod";
 import { createTRPCRouter, cronProcedure } from "~/server/api/trpc";
 import { releaseExpiredSeatHolds } from "~/server/utils/busCapacity";
+import {
+  announceSyncedTrips,
+  snapshotTrips
+} from "~/server/utils/push/tripAnnouncements";
+import {
+  announceMembershipsOnSale,
+  announceNewMemberships,
+  snapshotMemberships
+} from "~/server/utils/push/membershipAnnouncements";
+import { notifyWordpressPost } from "~/server/utils/push/wordpressPost";
+import { sendTripNotifications } from "~/server/utils/push/tripReminders";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { syncSiriusMatches } from "~/server/utils/rewind/syncMatches";
 import { syncTicketSales } from "~/server/utils/ticketSales";
@@ -48,6 +61,8 @@ export const cronRouter = createTRPCRouter({
       )
       .map(awayGameMapper)
       .map(awayGameToEvent);
+    const syncedIds = awayGames.map(({ event }) => event.id);
+    const before = await snapshotTrips(ctx.prisma, syncedIds);
     // Upsert events in database
     const changed = await Promise.all(
       awayGames.map(async ({ event: awayGame, buses }) => {
@@ -62,10 +77,42 @@ export const cronRouter = createTRPCRouter({
     if (changedEventIds.length > 0) {
       await revalidatePages(awayGamePaths(changedEventIds));
     }
+    try {
+      await announceSyncedTrips(ctx.prisma, before, syncedIds);
+    } catch (error) {
+      captureException(error);
+    }
 
     console.info(`Synced ${awayGames.length} events`);
     return "ok";
   }),
+  /**
+   * Every 10 minutes: few seats left, the cancellation reminder, and memberships whose sale has
+   * just opened (none at night).
+   */
+  sendTripNotifications: cronProcedure.mutation(async ({ ctx }) => {
+    const result = await sendTripNotifications(ctx.prisma);
+    console.info("Sent trip notifications:", result);
+    try {
+      const memberships = await announceMembershipsOnSale(ctx.prisma);
+      if (memberships > 0) console.info("Announced memberships on sale:", memberships);
+    } catch (error) {
+      captureException(error);
+    }
+    return result;
+  }),
+  /** Called by WordPress when a news post or chronicle is published. */
+  notifyWordpressPost: cronProcedure
+    .input(
+      z.object({
+        postId: z.number().int().positive(),
+        type: z.enum(["news", "chronicle"])
+      })
+    )
+    .mutation(({ ctx, input }) =>
+      notifyWordpressPost(ctx.prisma, ctx.apolloClient, input)
+    ),
+  /** Called by WordPress when a membership is published; announces new ones already on sale. */
   syncMemberships: cronProcedure.mutation(async ({ ctx }) => {
     console.info("Syncing memberships");
     const { data } = await ctx.apolloClient.query({
@@ -74,11 +121,21 @@ export const cronRouter = createTRPCRouter({
     const memberships = data.memberships.nodes.flatMap(
       wpMembershipToMembership
     );
+    const before = await snapshotMemberships(ctx.prisma);
     const changed = await Promise.all(
       memberships.map((membership) => upsertMembership(membership, ctx))
     );
     if (changed.some(Boolean)) {
       await revalidatePages(["/bli-medlem"]);
+    }
+    try {
+      await announceNewMemberships(
+        ctx.prisma,
+        before,
+        memberships.map((m) => m.wordpressId)
+      );
+    } catch (error) {
+      captureException(error);
     }
     console.info(`Synced ${memberships.length} memberships`);
     return "ok";

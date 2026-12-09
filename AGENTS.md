@@ -88,6 +88,8 @@ This is the website for **Västra Sidan** (a Swedish football supporters associa
 │       ├── zodSchemas.ts          # Shared Zod validation schemas
 │       └── stripeHelpers.ts       # Client-side Stripe utilities
 ├── scripts/accounts/, scripts/rewind/  # One-off rollout scripts, run with `pnpm script <file>` (tsx)
+├── scripts/push/                  # Push notification icon generation
+├── deploy/wordpress/              # WordPress must-use plugin that calls the app on post and membership publish (vss-push.php)
 ├── codegen.ts                     # GraphQL Codegen configuration
 ├── apollo.config.js               # Apollo client configuration
 ├── components.json                # shadcn/ui configuration
@@ -116,6 +118,7 @@ All backend logic goes through tRPC routers in `src/server/api/routers/`. The ro
 | `user`          | Authenticated user operations                 |
 | `admin`         | Admin-only operations (requires `Role.ADMIN`) |
 | `cron`          | Cron job endpoints (key-authenticated)        |
+| `notifications` | Push notification devices and preferences     |
 
 ### Procedure Types
 
@@ -152,6 +155,19 @@ Feature flags are controlled via `NEXT_PUBLIC_*` environment variables and acces
 - `ENABLE_AWAYGAMES` — Away game trip bookings
 - `ENABLE_ANALYTICS` — Google Analytics
 - `ENABLE_REWIND` — "Året som gått", the yearly rewind (needs `ENABLE_LOGIN`; admins see it even when off)
+- `ENABLE_NOTIFICATIONS` — Web push notifications (`/notiser`, the nav link, the banners, the post-booking prompt; admins see `/notiser` even when off)
+
+### Push notifications
+
+Web push (VAPID). `PushDevice` is one browser that turned notifications on (`endpointHash` is unique; `userId` is whoever is signed in there, cleared on sign-out and account deletion; one boolean per topic: `awayGames`, `news`, `chronicles`, `announcements`, `myTrips`). `PushMessage` is one notification sent to an audience, and its unique `onceKey` is the once-only guard for automatic pushes (NULL for `ADMIN` and `TEST`). Code in `src/server/utils/push/` (`sendPush` in `send.ts`), router `notifications`, pages `/notiser` (users) and `/admin/notiser` (admins: compose, test to self, history). Installing: on iPhone push works only in the app on the home screen, so `/notiser` shows illustrated steps there (`IosInstallSteps`; in a social app's built-in browser, to open Safari first), and the installed app offers notifications once when it opens without them (`InstalledAppPrompt` in `_app`). Where the browser sends `beforeinstallprompt` (Chrome, Edge, Samsung Internet), `useInstallPrompt` (`src/utils/installPrompt.ts`) gives an "Installera appen" button on `/notiser` and in the phone menu. Env vars: `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`. Without the private key nothing is sent.
+
+Triggers and once-keys:
+- New trip (`new-trip:<eventId>`) and extra bus (`extra-bus:<busId>`, not within an hour of the announcement): after `cron.syncEvents`, by comparing trips before and after the sync (`tripAnnouncements.ts`).
+- Few seats left (`few-seats:<eventId>:<number of buses>`) and cancellation reminder (`cancel-reminder:<eventId>`): `cron.sendTripNotifications` every 10 minutes, none at night in Stockholm (`tripReminders.ts`).
+- News and chronicles (`post:<WordPress post ID>`): WordPress calls `cron.notifyWordpressPost` on publish; it sends only if the post's ACF field "Skicka notis" (`sendNotification` in WPGraphQL; empty means off) is ticked and the post is under a day old.
+- New membership (`new-membership:<wordpressId>`, the WPGraphQL ID the three rows share; topic `announcements`, links to `/bli-medlem`), once it is on sale (`/bli-medlem` shows a membership from its `startDate`): after `cron.syncMemberships`, which WordPress calls when a membership is published, for each `wordpressId` the sync added that is already on sale; and from `cron.sendTripNotifications` for one whose `startDate` passed in the last day, so one published ahead of its season is announced when its sale opens, not at night (`membershipAnnouncements.ts`). Not on the first sync into an empty table, not for a membership that has already ended, and not with `ENABLE_MEMBERSHIPS` off.
+
+WordPress side: the must-use plugin `deploy/wordpress/vss-push.php` (hooks only; active when `wp-config.php` defines `VSS_PUSH_ENABLED`, `VSS_APP_URL`, `VSS_CRON_KEY`). The ACF field is added in ACF itself, not in code. Rollout steps: "Push notifications rollout" in `deploy/README.md`. Tests mock the push service (`test/mocks/pushService.ts`) and wait for background sends with `settlePushes()` from `test/helpers/push.ts`.
 
 ### Rewind ("Året som gått")
 
@@ -181,7 +197,7 @@ Always use `~/` imports for project files.
 - Prisma 7 connects through the MariaDB driver adapter (`@prisma/adapter-mariadb`) in `src/server/db.ts`
 - Prisma uses `relationMode = "prisma"` (no foreign key constraints at DB level)
 - The client is generated to `src/generated/prisma` (gitignored). Import from `~/generated/prisma/client` in server code, and from `~/generated/prisma/browser` in anything a page or component can import (enums and model types). Importing `client` there pulls server-only code into the browser bundle and breaks `next build`.
-- Key models: `User`, `Member`, `Membership`, `VastraEvent`, `Bus`, `Participant`, `ParticipantTransfer`, `StripePayment`, `StripeRefund`, `FotballGame`, `TicketSalesRecord`, `SiriusMatch`
+- Key models: `User`, `Member`, `Membership`, `VastraEvent`, `Bus`, `Participant`, `ParticipantTransfer`, `StripePayment`, `StripeRefund`, `FotballGame`, `TicketSalesRecord`, `SiriusMatch`, `PushDevice`, `PushMessage`
 - `User` is Better Auth's table (`name`, `emailVerified`, plus `firstName`, `lastName`, `phone`, `role`), with `Session`, `Account`, `Verification` and `Passkey` beside it. `StripePayment.payerEmail` (event and membership payments) and `StripePayment.membershipId` (membership payments) decide who sees a booking or a family membership. The `userId` columns on `Participant`, `StripePayment` and `StripeRefund` have no relation.
 - After schema changes: `pnpm prisma db push` (dev) or `pnpm prisma migrate dev`
 - Generate client: `pnpm prisma generate` (runs automatically on `postinstall`)

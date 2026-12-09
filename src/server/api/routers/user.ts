@@ -52,6 +52,8 @@ export const userRouter = createTRPCRouter({
       ctx.prisma.session.deleteMany({ where: { userId } }),
       ctx.prisma.account.deleteMany({ where: { userId } }),
       ctx.prisma.passkey.deleteMany({ where: { userId } }),
+      // Devices stay subscribed, but no longer belong to the account
+      ctx.prisma.pushDevice.updateMany({ where: { userId }, data: { userId: null } }),
       ctx.prisma.user.deleteMany({ where: { id: userId } })
     ]);
     return { status: 200 as const };

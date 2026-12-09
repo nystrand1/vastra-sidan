@@ -7,6 +7,7 @@ import { useClickOutside } from "~/hooks/useClickOutside";
 import { type AppSession } from "~/utils/appSession";
 import { authClient, useAppSession } from "~/utils/authClient";
 import { featureFlags } from "~/utils/featureFlags";
+import { useInstallPrompt } from "~/utils/installPrompt";
 import { Button } from "../ui/button";
 import { AccountBanner } from "~/components/common/AccountBanner";
 
@@ -27,8 +28,26 @@ const moreLinks: NavLink[] = visible([
   { href: "/sasongforsasong", label: "Säsong för säsong" },
   { href: "https://forum.vastrasidan.se", label: "Forum", external: true },
   { href: "https://iksirius.github.io/index.html", label: "Sånger", external: true },
-  { href: "/omoss", label: "Om oss" }
+  { href: "/omoss", label: "Om oss" },
+  { href: "/notiser", label: "Notiser", show: featureFlags.ENABLE_NOTIFICATIONS }
 ]);
+
+/** In the phone menu, where the browser offers it (Chrome, Edge, Samsung Internet): installs the app. */
+const InstallAppItem = () => {
+  const { canInstall, install } = useInstallPrompt();
+  if (!canInstall) return null;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => void install()}
+        className="block w-full rounded py-4 pl-3 pr-4 text-left text-white lg:p-0"
+      >
+        Installera appen
+      </button>
+    </li>
+  );
+};
 
 interface NavItemProps {
   link: NavLink;
@@ -298,6 +317,7 @@ export const Navigation = () => {
                 <NavItem link={link} className="block rounded py-4 pl-3 pr-4 text-white lg:p-0" />
               </li>
             ))}
+            {featureFlags.ENABLE_NOTIFICATIONS && <InstallAppItem />}
           </ul>
         </div>
       </div>
