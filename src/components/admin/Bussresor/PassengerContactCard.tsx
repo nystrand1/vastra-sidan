@@ -57,7 +57,7 @@ export const PassengerContactCard = ({
   return (
     <section
       aria-labelledby="passenger-contact-heading"
-      className="flex flex-col gap-4 rounded-lg border border-slate-600 p-4"
+      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
     >
       <h3 id="passenger-contact-heading" className="text-xl font-semibold">
         Kontaktuppgifter

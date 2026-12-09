@@ -25,12 +25,12 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
   return (
     <li
       className={cn(
-        "flex flex-col gap-4 rounded-lg border border-slate-600 p-4",
-        cancelled && "border-dashed opacity-70"
+        "flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4",
+        cancelled && "border-dashed border-slate-500 opacity-70"
       )}
     >
       <div className="flex items-center gap-3">
-        <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md bg-slate-700">
+        <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md bg-slate-900">
           <span className="text-xl font-semibold leading-none">
             {formatSwedishTime(trip.date, "d")}
           </span>
@@ -73,7 +73,7 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
           {trip.buses.length > 1 && (
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-2">
               {trip.buses.map((bus) => (
-                <li key={bus.id} className="rounded-md bg-slate-800 p-2">
+                <li key={bus.id} className="rounded-md bg-slate-900 p-2">
                   <BusTileContent bus={bus} />
                 </li>
               ))}

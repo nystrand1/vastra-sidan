@@ -171,7 +171,7 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
                 setPageIndex(0);
               }}
             >
-              <SelectTrigger id="past-year" className="h-11">
+              <SelectTrigger id="past-year" className="h-11 bg-slate-800">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -202,7 +202,7 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
                 if (option) changeSort(option.sort);
               }}
             >
-              <SelectTrigger id="past-sort" className="h-11">
+              <SelectTrigger id="past-sort" className="h-11 bg-slate-800">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -222,7 +222,7 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
                 <li
                   key={row.id}
                   onClick={() => open(trip.id)}
-                  className="flex cursor-pointer flex-col gap-1 rounded-lg border border-slate-600 p-3"
+                  className="flex cursor-pointer flex-col gap-1 rounded-xl border border-slate-700 bg-slate-800 p-3"
                 >
                   <div>
                     <TripName trip={trip} />
@@ -237,7 +237,7 @@ export const PastTrips = ({ trips, now }: { trips: AdminTrip[]; now: Date }) => 
             })}
           </ul>
 
-          <div className="hidden rounded-md border border-slate-600 md:block">
+          <div className="hidden rounded-md border border-slate-700 bg-slate-800 md:block">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">

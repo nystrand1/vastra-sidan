@@ -45,7 +45,7 @@ export const PassengerBusPicker = ({
   return (
     <section
       aria-labelledby="passenger-bus-heading"
-      className="flex flex-col gap-4 rounded-lg border border-slate-600 p-4"
+      className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-800 p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <h3 id="passenger-bus-heading" className="text-xl font-semibold">
@@ -64,7 +64,7 @@ export const PassengerBusPicker = ({
                 key={bus.id}
                 className={cn(
                   "relative block rounded-md border p-2 text-left has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-400",
-                  checked ? "border-blue-500 bg-slate-700" : "border-transparent bg-slate-800",
+                  checked ? "border-blue-500 bg-slate-700" : "border-slate-700 bg-slate-900",
                   disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-slate-700"
                 )}
               >
