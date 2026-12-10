@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AddHonoraryMemberDialog } from "~/components/admin/Medlemmar/AddHonoraryMemberDialog";
@@ -12,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "~/components/ui/select";
+import { cn } from "~/lib/utils";
 import { Role } from "~/generated/prisma/browser";
 import { memberMatchesSearch } from "~/utils/adminMembers";
 import { api } from "~/utils/api";
@@ -32,16 +34,30 @@ export default function AdminMembers() {
   const [type, setType] = useState<TypeFilter>("ALL");
   const [query, setQuery] = useState("");
 
-  const { data: seasons } = api.admin.getMemberSeasons.useQuery(undefined, { enabled, staleTime: 0 });
+  const { data: seasons, isError: seasonsError } = api.admin.getMemberSeasons.useQuery(undefined, {
+    enabled,
+    staleTime: 0
+  });
   const view = useMemo(() => parseView(viewValue), [viewValue]);
-  const { data: viewRows } = api.admin.getMemberList.useQuery(view, { enabled, staleTime: 0 });
+  const {
+    data: viewRows,
+    isError: listError,
+    isPlaceholderData
+  } = api.admin.getMemberList.useQuery(view, {
+    enabled,
+    staleTime: 0,
+    placeholderData: keepPreviousData
+  });
 
   const rows = useMemo(() => {
     const byType = (viewRows ?? []).filter((row) => type === "ALL" || row.type === type);
     return byType.filter((row) => memberMatchesSearch(row, query));
   }, [viewRows, type, query]);
 
-  if (!seasons || !viewRows) {
+  if (seasonsError) {
+    return <p className="text-center">Något gick fel, försök igen senare.</p>;
+  }
+  if (!seasons) {
     return <p className="text-center">Laddar...</p>;
   }
 
@@ -119,18 +135,32 @@ export default function AdminMembers() {
         <div className="hidden gap-2 md:flex">{actions}</div>
       </div>
 
-      <MemberOverview rows={viewRows} viewLabel={viewLabel} type={type} onTypeChange={setType}>
-        {/* Honorary first on mobile. */}
-        <AddHonoraryMemberDialog triggerClassName="w-full" />
-        <DownloadMemberListCsv rows={rows} className="w-full" />
-      </MemberOverview>
+      {viewRows ? (
+        <div
+          className={cn("flex flex-col gap-6 transition-opacity", isPlaceholderData && "opacity-60")}
+          aria-busy={isPlaceholderData}
+        >
+          <MemberOverview rows={viewRows} viewLabel={viewLabel} type={type} onTypeChange={setType}>
+            {/* Honorary first on mobile. */}
+            <AddHonoraryMemberDialog triggerClassName="w-full" />
+            <DownloadMemberListCsv rows={rows} className="w-full" />
+          </MemberOverview>
 
-      <MemberList
-        rows={rows}
-        searching={query.trim() !== ""}
-        toolbar={toolbar}
-        resetKey={`${viewValue}|${type}|${query}`}
-      />
+          <MemberList
+            rows={rows}
+            searching={query.trim() !== ""}
+            toolbar={toolbar}
+            resetKey={`${viewValue}|${type}|${query}`}
+          />
+        </div>
+      ) : (
+        <section className="flex flex-col gap-4 rounded-xl bg-slate-800 p-4">
+          {toolbar}
+          <p className="py-4 text-center text-slate-400">
+            {listError ? "Något gick fel, försök igen senare." : "Laddar..."}
+          </p>
+        </section>
+      )}
     </div>
   );
 }

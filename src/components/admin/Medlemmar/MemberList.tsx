@@ -185,7 +185,11 @@ export const MemberList = ({
                 {[row.email, row.phone].filter(Boolean).join(" · ")}
               </p>
               <p className="text-sm text-slate-400">
-                {row.becameMemberAt ? `Blev medlem ${becameText(row)}` : becameText(row)}
+                {row.becameMemberAt
+                  ? `Blev medlem ${becameText(row)}`
+                  : row.type === "HONORARY"
+                    ? "Hedersmedlem"
+                    : "Ingen betalning hittad"}
               </p>
             </li>
           );
