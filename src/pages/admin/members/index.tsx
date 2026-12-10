@@ -1,7 +1,7 @@
 import { Role } from "~/generated/prisma/browser";
 import { useAppSession } from "~/utils/authClient";
 import { useRouter } from "next/router";
-import { AddMemberModal } from "~/components/admin/MemberTable/AddMemberModal";
+import { AddHonoraryMemberDialog } from "~/components/admin/Medlemmar/AddHonoraryMemberDialog";
 import { columns } from "~/components/admin/MemberTable/Columns";
 import { DownloadMemberListButton } from "~/components/admin/MemberTable/DownloadMemberListButton";
 import { MemberTable } from "~/components/admin/MemberTable/MemberTable";
@@ -47,7 +47,7 @@ export default function Admin() {
             <p className="text-3xl">Medlemsregister</p>
             <div className="flex flex-col sm:flex-row gap-2">
               <DownloadMemberListButton members={members} />
-              <AddMemberModal />
+              <AddHonoraryMemberDialog />
             </div>
           </div>
           <div>

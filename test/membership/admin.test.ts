@@ -1,10 +1,12 @@
-import { MembershipType, StripePaymentStatus } from "~/generated/prisma/client";
+import { StripePaymentStatus } from "~/generated/prisma/client";
+import { subMonths } from "date-fns";
 import { describe, expect, it } from "vitest";
 import { adminCaller, publicCaller, userCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
 import {
   adminAddMemberInput,
-  createExpiredSeason,
+  createHonoraryMembership,
+  createMemberWith,
   createSeason,
   endSeason,
   familyMember,
@@ -30,23 +32,27 @@ describe("admin: add member", () => {
     expect(await prisma.member.count()).toBe(0);
   });
 
-  it("only offers memberships for the current season", async () => {
-    await createExpiredSeason();
-    const { family, regular, youth } = await createSeason();
+  it("only offers honorary memberships that are on sale", async () => {
+    await createSeason();
+    const current = await createHonoraryMembership();
+    await createHonoraryMembership({
+      startDate: subMonths(new Date(), 14),
+      endDate: subMonths(new Date(), 2)
+    });
 
     const memberships = await adminCaller().admin.getAvailableMemberships();
 
-    expect(memberships.map((m) => m.id).sort()).toEqual([family.id, regular.id, youth.id].sort());
+    expect(memberships.map((m) => m.id)).toEqual([current.id]);
   });
 
   it("activates a membership straight away with a free payment, without Stripe", async () => {
-    const { regular } = await createSeason();
-    const input = adminAddMemberInput(regular);
+    const honorary = await createHonoraryMembership();
+    const input = adminAddMemberInput(honorary);
 
     await adminCaller().admin.addMember(input);
 
     const member = await findMember(input.email);
-    expect(member?.memberships.map((m) => m.id)).toEqual([regular.id]);
+    expect(member?.memberships.map((m) => m.id)).toEqual([honorary.id]);
     expect(member?.stripePayments).toEqual([
       expect.objectContaining({
         stripePaymentId: `admin-comp-${member?.id}`,
@@ -58,35 +64,9 @@ describe("admin: add member", () => {
     expect(getSentEmails().map((e) => e.to)).toEqual([input.email]);
   });
 
-  it("adds a whole family linked to the owner", async () => {
-    const { family } = await createSeason();
-    const kids = [familyMember(), familyMember()];
-    const input = adminAddMemberInput(family, { additionalMembers: kids });
-
-    await adminCaller().admin.addMember(input);
-
-    const owner = await findMember(input.email);
-    expect(owner?.memberships.map((m) => m.id)).toEqual([family.id]);
-    expect(owner?.familyMembers.map((m) => m.email).sort()).toEqual(kids.map((k) => k.email).sort());
-    for (const kid of kids) {
-      const member = await findMember(kid.email);
-      expect(member?.familyMemberShipOwnerId).toBe(owner?.id);
-      expect(member?.memberships.map((m) => m.id)).toEqual([family.id]);
-    }
-    expect(getSentEmails()).toHaveLength(3);
-  });
-
-  it("requires at least one family member", async () => {
-    const { family } = await createSeason();
-
-    await expect(
-      adminCaller().admin.addMember(adminAddMemberInput(family, { additionalMembers: [] }))
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  });
-
   it("rejects a member who already has this membership", async () => {
-    const { regular } = await createSeason();
-    const input = adminAddMemberInput(regular);
+    const honorary = await createHonoraryMembership();
+    const input = adminAddMemberInput(honorary);
     await adminCaller().admin.addMember(input);
 
     await expect(adminCaller().admin.addMember(input)).rejects.toMatchObject({
@@ -96,92 +76,66 @@ describe("admin: add member", () => {
   });
 
   it("rejects an unknown membership", async () => {
-    const { regular } = await createSeason();
+    const honorary = await createHonoraryMembership();
 
     await expect(
-      adminCaller().admin.addMember(adminAddMemberInput(regular, { membershipId: "does-not-exist" }))
+      adminCaller().admin.addMember(adminAddMemberInput(honorary, { membershipId: "does-not-exist" }))
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("rejects a member who already has another membership this season", async () => {
-    const { regular, family } = await createSeason();
-    const input = memberSignupInput(regular);
-    await signUpAndPay(input);
-
-    await expect(
-      adminCaller().admin.addMember(
-        adminAddMemberInput(family, {
-          email: input.email,
-          membershipType: MembershipType.FAMILY,
-          additionalMembers: [familyMember()]
-        })
-      )
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  });
-
-  it("rejects more than four family members", async () => {
-    const { family } = await createSeason();
-    const input = adminAddMemberInput(family, {
-      additionalMembers: [familyMember(), familyMember(), familyMember(), familyMember(), familyMember()]
-    });
-
-    await expect(adminCaller().admin.addMember(input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  });
-
-  it("rejects duplicate emails within a family", async () => {
-    const { family } = await createSeason();
-    const input = adminAddMemberInput(family);
-
-    await expect(
-      adminCaller().admin.addMember({
-        ...input,
-        additionalMembers: [familyMember({ email: input.email })]
-      })
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  });
 });
 
-describe("admin: add member, family and season rules", () => {
-  it("rejects a membership that isn't on sale", async () => {
-    const lastSeason = await createExpiredSeason();
+describe("admin: add member, membership rules", () => {
+  it("refuses a membership that isn't honorary", async () => {
+    const { regular } = await createSeason();
 
     await expect(
-      adminCaller().admin.addMember(adminAddMemberInput(lastSeason.regular))
+      adminCaller().admin.addMember(adminAddMemberInput(regular))
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Bara hedersmedlemskap kan läggas till här"
+    });
+    expect(await prisma.member.count()).toBe(0);
+  });
+
+  it("makes an existing member honorary without changing their details", async () => {
+    const { regular } = await createSeason();
+    const honorary = await createHonoraryMembership();
+    const existing = await createMemberWith({
+      email: "gammal@test.se",
+      firstName: "Anna",
+      lastName: "Svensson",
+      phone: "0701234567",
+      memberships: [{ membership: regular, paidAt: new Date() }]
+    });
+
+    await adminCaller().admin.addMember(
+      adminAddMemberInput(honorary, {
+        email: existing.email,
+        firstName: "Berit",
+        lastName: "Andersson",
+        phone: "0709999999"
+      })
+    );
+
+    const member = await findMember(existing.email);
+    expect(member?.memberships.map((m) => m.id).sort()).toEqual([regular.id, honorary.id].sort());
+    expect(member).toMatchObject({ firstName: "Anna", lastName: "Svensson", phone: "0701234567" });
+  });
+
+  it("rejects a membership that isn't on sale", async () => {
+    const expired = await createHonoraryMembership({
+      startDate: subMonths(new Date(), 14),
+      endDate: subMonths(new Date(), 2)
+    });
+
+    await expect(
+      adminCaller().admin.addMember(adminAddMemberInput(expired))
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "Medlemskapet går inte att lägga till just nu"
     });
     expect(await prisma.member.count()).toBe(0);
-  });
-
-  it("rejects family emails that only differ in case", async () => {
-    const { family } = await createSeason();
-
-    await expect(
-      adminCaller().admin.addMember(
-        adminAddMemberInput(family, {
-          email: "case@test.se",
-          additionalMembers: [familyMember({ email: "Case@test.se" })]
-        })
-      )
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Alla emailadresser måste vara unika") });
-    expect(await prisma.member.count()).toBe(0);
-  });
-
-  it("moves a member from last season's family straight away", async () => {
-    const lastSeason = await createSeason();
-    const kid = familyMember();
-    await signUpAndPay(memberSignupInput(lastSeason.family, { additionalMembers: [kid] }));
-    await endSeason(lastSeason);
-    const thisSeason = await createSeason();
-    const input = adminAddMemberInput(thisSeason.family, { additionalMembers: [kid] });
-
-    await adminCaller().admin.addMember(input);
-
-    const newOwner = await findMember(input.email);
-    const member = await findMember(kid.email);
-    expect(member?.familyMemberShipOwnerId).toBe(newOwner?.id);
-    expect(newOwner?.familyMemberShipOwnerId).toBeNull();
   });
 });
 

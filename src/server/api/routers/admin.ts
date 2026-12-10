@@ -27,10 +27,8 @@ import {
 import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfirmationEmail";
 import { sendMemberConfirmationEmail } from "~/server/utils/email/sendMemberConfirmationEmail";
 import { findOrCreateMember } from "~/server/utils/member/findOrCreateMember";
-import { findOrCreateFamilyMembers, linkFamilyMembers } from "~/server/utils/member/findOrCreateFamilyMembers";
 import { normaliseEmail } from "~/utils/email";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
-import { parseForMembershipType } from "~/server/utils/member/parseForMembershipType";
 import { isMembershipOnSale } from "~/server/utils/membership";
 import {
   addFamilyMemberSchema,
@@ -289,6 +287,7 @@ export const adminRouter = createTRPCRouter({
     const today = new Date();
     return ctx.prisma.membership.findMany({
       where: {
+        type: MembershipType.HONORARY,
         endDate: { gt: today },
         startDate: { lte: today }
       },
@@ -318,6 +317,13 @@ export const adminRouter = createTRPCRouter({
         });
       }
 
+      if (membership.type !== MembershipType.HONORARY) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Bara hedersmedlemskap kan läggas till här"
+        });
+      }
+
       if (!isMembershipOnSale(membership)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -325,60 +331,36 @@ export const adminRouter = createTRPCRouter({
         });
       }
 
-      const memberInput = {
-        ...parseForMembershipType(adminAddMemberSchema, input, membership.type),
-        acceptedTerms: true as const
-      };
+      const member = await findOrCreateMember({
+        ...input,
+        membershipType: membership.type,
+        acceptedTerms: true
+      });
 
-      const members =
-        membership.type === MembershipType.FAMILY
-          ? await findOrCreateFamilyMembers(memberInput)
-          : [await findOrCreateMember(memberInput)];
-
-      // Same rule as the public signup: one membership per season
-      const memberWithExistingMembership = members.find((member) =>
-        member.memberships.some((x) => x.wordpressId === membership.wordpressId)
-      );
-
-      if (memberWithExistingMembership) {
+      if (member.memberships.some((x) => x.id === membership.id)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Har redan detta medlemskap"
         });
       }
 
-      const [membershipOwner] = members;
-      const memberIds = members.map((member) => member.id);
-
       await ctx.prisma.$transaction(async (tx) => {
-        if (membership.type === MembershipType.FAMILY) {
-          await linkFamilyMembers(membershipOwner!.id, memberIds, tx);
-        }
-
         await tx.stripePayment.create({
           data: {
-            stripePaymentId: `admin-comp-${membershipOwner!.id}`,
+            stripePaymentId: `admin-comp-${member.id}`,
             amount: 0,
             status: StripePaymentStatus.SUCCEEDED,
             membershipId: membership.id,
-            members: {
-              connect: memberIds.map((id) => ({ id }))
-            }
+            members: { connect: { id: member.id } }
           }
         });
 
         await tx.membership.update({
           where: { id: membership.id },
-          data: {
-            members: {
-              connect: memberIds.map((id) => ({ id }))
-            }
-          }
+          data: { members: { connect: { id: member.id } } }
         });
       });
 
-      await Promise.all(
-        members.map((member) => sendMemberConfirmationEmail(member, membership))
-      );
+      await sendMemberConfirmationEmail(member, membership);
     })
 });

@@ -205,11 +205,14 @@ export const memberSignupInput = (
 export const adminAddMemberInput = (
   membership: Membership,
   overrides: Partial<AdminAddMemberInput> = {}
-): AdminAddMemberInput => {
-  const { acceptedTerms: _acceptedTerms, ...input } =
-    memberSignupInput(membership);
-  return { ...input, ...overrides };
-};
+): AdminAddMemberInput => ({
+  firstName: "Anna",
+  lastName: "Svensson",
+  email: `anna${next()}@test.se`,
+  phone: "0701234567",
+  membershipId: membership.id,
+  ...overrides
+});
 
 export const createEvent = async ({
   id,
