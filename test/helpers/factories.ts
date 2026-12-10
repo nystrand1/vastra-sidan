@@ -5,6 +5,7 @@ import {
   Role,
   Sport,
   StripePaymentStatus,
+  StripeRefundStatus,
   type Membership
 } from "~/generated/prisma/client";
 import { createECDH, randomBytes } from "node:crypto";
@@ -59,6 +60,91 @@ export const createSeason = async ({
     create("YOUTH")
   ]);
   return { family, regular, youth };
+};
+
+export const createHonoraryMembership = ({
+  startDate = subMonths(new Date(), 1),
+  endDate = addMonths(new Date(), 120),
+  name = "Hedersmedlemskap",
+  wordpressId = `wp-honorary-${next()}`
+}: { startDate?: Date; endDate?: Date; name?: string; wordpressId?: string } = {}) =>
+  prisma.membership.create({
+    data: {
+      wordpressId,
+      name,
+      type: MembershipType.HONORARY,
+      price: 0,
+      imageUrl: "https://wordpress.test/card.webp",
+      startDate,
+      endDate
+    }
+  });
+
+/**
+ * A member holding the given memberships. Each `paidAt` creates a SUCCEEDED
+ * payment, linked to its membership unless `linked` is false. A refunded
+ * payment gets a REFUNDED refund and its membership is not connected, as the
+ * dashboard-refund webhook leaves it.
+ */
+export const createMemberWith = async ({
+  email = `member${next()}@test.se`,
+  firstName = "Anna",
+  lastName = "Svensson",
+  phone = "0701234567",
+  familyOwnerId,
+  memberships
+}: {
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  familyOwnerId?: string;
+  memberships: {
+    membership: Membership;
+    paidAt?: Date;
+    linked?: boolean;
+    adminComp?: boolean;
+    amount?: number;
+    refunded?: boolean;
+  }[];
+}) => {
+  const member = await prisma.member.create({
+    data: {
+      email,
+      firstName,
+      lastName,
+      phone,
+      familyMemberShipOwnerId: familyOwnerId,
+      memberships: {
+        connect: memberships.filter((m) => !m.refunded).map((m) => ({ id: m.membership.id }))
+      }
+    }
+  });
+  for (const m of memberships) {
+    if (!m.paidAt) continue;
+    const payment = await prisma.stripePayment.create({
+      data: {
+        stripePaymentId: `${m.adminComp ? "admin-comp" : "pi"}-${next()}`,
+        amount: m.amount ?? (m.adminComp ? 0 : m.membership.price),
+        status: StripePaymentStatus.SUCCEEDED,
+        membershipId: m.linked === false ? null : m.membership.id,
+        createdAt: m.paidAt,
+        members: { connect: { id: member.id } }
+      }
+    });
+    if (m.refunded) {
+      await prisma.stripeRefund.create({
+        data: {
+          stripeRefundId: `re_${next()}`,
+          amount: payment.amount,
+          status: StripeRefundStatus.REFUNDED,
+          originalPaymentId: payment.id,
+          members: { connect: { id: member.id } }
+        }
+      });
+    }
+  }
+  return member;
 };
 
 export const createExpiredSeason = () =>
@@ -119,11 +205,14 @@ export const memberSignupInput = (
 export const adminAddMemberInput = (
   membership: Membership,
   overrides: Partial<AdminAddMemberInput> = {}
-): AdminAddMemberInput => {
-  const { acceptedTerms: _acceptedTerms, ...input } =
-    memberSignupInput(membership);
-  return { ...input, ...overrides };
-};
+): AdminAddMemberInput => ({
+  firstName: "Anna",
+  lastName: "Svensson",
+  email: `anna${next()}@test.se`,
+  phone: "0701234567",
+  membershipId: membership.id,
+  ...overrides
+});
 
 export const createEvent = async ({
   id,

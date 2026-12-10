@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { StripePaymentStatus } from "~/generated/prisma/client";
 import { describe, expect, it } from "vitest";
 import { backfillPayerEmails } from "~/server/utils/accounts/backfillPayerEmails";
 import { stripe } from "~/server/stripe";
@@ -7,6 +8,8 @@ import { prisma } from "../helpers/db";
 import {
   adminAddMemberInput,
   createEvent,
+  createHonoraryMembership,
+  createMemberWith,
   createSeason,
   familyMember,
   memberSignupInput,
@@ -270,8 +273,8 @@ describe("backfillPayerEmails", () => {
     });
 
     it("uses the member's own email for an admin-added membership with one member", async () => {
-      const { regular } = await createSeason();
-      await adminCaller().admin.addMember(adminAddMemberInput(regular, { email: "solo@test.se" }));
+      const honorary = await createHonoraryMembership();
+      await adminCaller().admin.addMember(adminAddMemberInput(honorary, { email: "solo@test.se" }));
       const before = fakeStripe.requests().length;
 
       const result = await backfillPayerEmails(prisma, stripe);
@@ -283,9 +286,18 @@ describe("backfillPayerEmails", () => {
 
     it("leaves an admin-added family payment empty", async () => {
       const { family } = await createSeason();
-      await adminCaller().admin.addMember(
-        adminAddMemberInput(family, { additionalMembers: [familyMember()] })
-      );
+      const owner = await createMemberWith({ memberships: [{ membership: family }] });
+      const kid = await createMemberWith({ familyOwnerId: owner.id, memberships: [{ membership: family }] });
+      await prisma.stripePayment.create({
+        data: {
+          stripePaymentId: `admin-comp-${owner.id}`,
+          amount: 0,
+          status: StripePaymentStatus.SUCCEEDED,
+          membershipId: family.id,
+          payerEmail: null,
+          members: { connect: [{ id: owner.id }, { id: kid.id }] }
+        }
+      });
 
       const result = await backfillPayerEmails(prisma, stripe);
 

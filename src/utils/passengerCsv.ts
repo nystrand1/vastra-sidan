@@ -1,4 +1,5 @@
 import { compareBusNames } from "~/utils/adminTrips";
+import { csvField } from "./csv";
 
 export type CsvPassenger = {
   name: string;
@@ -11,8 +12,6 @@ export type CsvPassenger = {
 };
 
 const HEADER = "Namn,Email,Telefon,Medlem,Ungdom,Buss,Övrigt";
-
-const field = (value: string) => (/[,"\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
 
 const yesNo = (value: boolean) => (value ? "Ja" : "Nej");
 
@@ -29,17 +28,10 @@ export const buildPassengerCsv = (passengers: CsvPassenger[]): string => {
         p.bus ?? "",
         p.note ?? ""
       ]
-        .map(field)
+        .map(csvField)
         .join(",")
     );
   return [HEADER, ...rows].join("\n");
 };
 
-export const downloadCsv = (content: string, fileName: string): void => {
-  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8;" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-};
+export { downloadCsv } from "./csv";

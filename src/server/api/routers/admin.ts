@@ -3,10 +3,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, createTRPCRouter } from "~/server/api/trpc";
 import { addFamilyMember } from "~/server/utils/admin/addFamilyMember";
-import {
-  formatActiveMember,
-  getActiveMember
-} from "~/server/utils/admin/getActiveMember";
+import { getActiveMember } from "~/server/utils/admin/getActiveMember";
+import { getMemberDetails } from "~/server/utils/admin/getMemberDetails";
 import {
   adminMemberFormatter,
   getActiveMembers
@@ -20,6 +18,7 @@ import {
   getEventParticipantById
 } from "~/server/utils/admin/getEventParticipantById";
 import { adminEventFormatter, getEvents } from "~/server/utils/admin/getEvents";
+import { getMemberList, getMemberSeasons } from "~/server/utils/admin/memberList";
 import { getRewindTrips, getSiriusMatchCandidates, linkTrip } from "~/server/utils/admin/rewindTrips";
 import {
   releaseExpiredSeatHolds,
@@ -28,15 +27,14 @@ import {
 import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfirmationEmail";
 import { sendMemberConfirmationEmail } from "~/server/utils/email/sendMemberConfirmationEmail";
 import { findOrCreateMember } from "~/server/utils/member/findOrCreateMember";
-import { findOrCreateFamilyMembers, linkFamilyMembers } from "~/server/utils/member/findOrCreateFamilyMembers";
 import { normaliseEmail } from "~/utils/email";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
-import { parseForMembershipType } from "~/server/utils/member/parseForMembershipType";
 import { isMembershipOnSale } from "~/server/utils/membership";
 import {
   addFamilyMemberSchema,
   adminAddMemberSchema,
   adminAddParticipantSchema,
+  memberListViewSchema,
   updateMemberSchema,
   updateParticipantSchema
 } from "~/utils/zodSchemas";
@@ -99,6 +97,8 @@ export const adminRouter = createTRPCRouter({
       });
       return res.checkedIn;
     }),
+  getMemberSeasons: adminProcedure.query(({ ctx }) => getMemberSeasons(ctx.prisma)),
+  getMemberList: adminProcedure.input(memberListViewSchema).query(({ ctx, input }) => getMemberList(ctx.prisma, input)),
   getActiveMembers: adminProcedure.query(async () => {
     const activeMembers = await getActiveMembers();
     return activeMembers.map(adminMemberFormatter);
@@ -171,17 +171,15 @@ export const adminRouter = createTRPCRouter({
     }),
   getMemberById: adminProcedure
     .input(z.object({ id: z.string() }))
-    .query(async ({ input }) => {
-      const member = await getActiveMember(input.id);
+    .query(async ({ input, ctx }) => {
+      const member = await getMemberDetails(ctx.prisma, input.id);
       if (!member) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Member not found"
         });
       }
-      return {
-        ...formatActiveMember(member)
-      };
+      return member;
     }),
   sendMemberLink: adminProcedure
     .input(z.object({ id: z.string() }))
@@ -212,11 +210,23 @@ export const adminRouter = createTRPCRouter({
   updateMember: adminProcedure
     .input(updateMemberSchema)
     .mutation(async ({ input, ctx }) => {
+      const taken = await ctx.prisma.member.findFirst({
+        where: { email: input.email, id: { not: input.id } },
+        select: { id: true }
+      });
+      if (taken) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "E-postadressen används redan av en annan medlem."
+        });
+      }
       await ctx.prisma.member.update({
         where: { id: input.id },
         data: {
-          email: input.email ?? undefined,
-          phone: input.phone ?? undefined
+          firstName: input.firstName,
+          lastName: input.lastName,
+          email: input.email,
+          phone: input.phone
         }
       });
     }),
@@ -277,6 +287,7 @@ export const adminRouter = createTRPCRouter({
     const today = new Date();
     return ctx.prisma.membership.findMany({
       where: {
+        type: MembershipType.HONORARY,
         endDate: { gt: today },
         startDate: { lte: today }
       },
@@ -306,6 +317,13 @@ export const adminRouter = createTRPCRouter({
         });
       }
 
+      if (membership.type !== MembershipType.HONORARY) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Bara hedersmedlemskap kan läggas till här"
+        });
+      }
+
       if (!isMembershipOnSale(membership)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -313,60 +331,36 @@ export const adminRouter = createTRPCRouter({
         });
       }
 
-      const memberInput = {
-        ...parseForMembershipType(adminAddMemberSchema, input, membership.type),
-        acceptedTerms: true as const
-      };
+      const member = await findOrCreateMember({
+        ...input,
+        membershipType: membership.type,
+        acceptedTerms: true
+      });
 
-      const members =
-        membership.type === MembershipType.FAMILY
-          ? await findOrCreateFamilyMembers(memberInput)
-          : [await findOrCreateMember(memberInput)];
-
-      // Same rule as the public signup: one membership per season
-      const memberWithExistingMembership = members.find((member) =>
-        member.memberships.some((x) => x.wordpressId === membership.wordpressId)
-      );
-
-      if (memberWithExistingMembership) {
+      if (member.memberships.some((x) => x.id === membership.id)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Har redan detta medlemskap"
         });
       }
 
-      const [membershipOwner] = members;
-      const memberIds = members.map((member) => member.id);
-
       await ctx.prisma.$transaction(async (tx) => {
-        if (membership.type === MembershipType.FAMILY) {
-          await linkFamilyMembers(membershipOwner!.id, memberIds, tx);
-        }
-
         await tx.stripePayment.create({
           data: {
-            stripePaymentId: `admin-comp-${membershipOwner!.id}`,
+            stripePaymentId: `admin-comp-${member.id}`,
             amount: 0,
             status: StripePaymentStatus.SUCCEEDED,
             membershipId: membership.id,
-            members: {
-              connect: memberIds.map((id) => ({ id }))
-            }
+            members: { connect: { id: member.id } }
           }
         });
 
         await tx.membership.update({
           where: { id: membership.id },
-          data: {
-            members: {
-              connect: memberIds.map((id) => ({ id }))
-            }
-          }
+          data: { members: { connect: { id: member.id } } }
         });
       });
 
-      await Promise.all(
-        members.map((member) => sendMemberConfirmationEmail(member, membership))
-      );
+      await sendMemberConfirmationEmail(member, membership);
     })
 });

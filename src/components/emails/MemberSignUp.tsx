@@ -12,6 +12,7 @@ interface MemberSignupProps {
   memberImageUrl: string,
   showAccountLink: boolean,
   accountUrl?: string,
+  signupUrl?: string,
 }
 
 const mockMembership: MemberSignupProps = {
@@ -24,6 +25,7 @@ const mockMembership: MemberSignupProps = {
   memberUrl: "https://example.com",
   showAccountLink: true,
   accountUrl: "https://example.com/loggain",
+  signupUrl: "https://example.com/skapakonto",
   memberImageUrl: "https://cmsdev.vastrasidan.se/wp-content/uploads/2021/03/Medlemskort-2021.png"
 }
 
@@ -33,6 +35,7 @@ export const MemberSignup = ({
   memberUrl = mockMembership.memberUrl,
   showAccountLink,
   accountUrl,
+  signupUrl,
 }: MemberSignupProps) => {
   return (
     <Tailwind>
@@ -57,6 +60,15 @@ export const MemberSignup = ({
               <Text>
                 Du kan med fördel bokmärka länken nedan för att snabbt komma åt ditt medlemskap.
               </Text>
+              {showAccountLink && signupUrl && (
+                <Text>
+                  Du kan också{" "}
+                  <Link href={signupUrl} className="text-blue-300">
+                    skapa ett konto
+                  </Link>{" "}
+                  på vastrasidan.se med samma e-mail som du använde när du blev medlem. Då hittar du alltid ditt medlemskap där och kan enkelt hantera dina bussresor.
+                </Text>
+              )}
             </Container>
             <Section>
               <Text className='text-2xl'>

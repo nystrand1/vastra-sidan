@@ -26,7 +26,8 @@ export const sendMemberConfirmationEmail = async (
         membershipType: membership.type,
         memberImageUrl: membership.imageUrl,
         showAccountLink: featureFlags.ENABLE_LOGIN && featureFlags.ENABLE_ACCOUNT_LINKS,
-        accountUrl: `${env.WEBSITE_URL}/loggain`
+        accountUrl: `${env.WEBSITE_URL}/loggain`,
+        signupUrl: `${env.WEBSITE_URL}/skapakonto`
       })
     )
   });

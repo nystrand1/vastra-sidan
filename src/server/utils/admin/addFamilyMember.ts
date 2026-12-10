@@ -16,6 +16,8 @@ export const addFamilyMember = async ({ ownerId, member } : AddFamilyMember) => 
     include: {
       // The owner can have memberships from earlier seasons, only the active family one counts
       memberships: {
+        // Latest end first, the same membership the family card on the member page lists
+        orderBy: { endDate: "desc" },
         where: {
           type: MembershipType.FAMILY,
           endDate: {
