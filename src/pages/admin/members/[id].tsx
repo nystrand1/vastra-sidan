@@ -1,133 +1,126 @@
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Role } from "~/generated/prisma/browser";
-import { IdCardIcon, MailIcon, SaveIcon } from "lucide-react";
-import { useAppSession } from "~/utils/authClient";
+import { IdCardIcon, MailIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
-import { type z } from "zod";
-import { FamilyMembers } from "~/components/admin/Members/FamilyMembers";
-import Card from "~/components/atoms/CardLink/CardLink";
+import { FamilyCard } from "~/components/admin/Medlemmar/FamilyCard";
+import { MemberContactCard } from "~/components/admin/Medlemmar/MemberContactCard";
+import { MembershipHistoryCard } from "~/components/admin/Medlemmar/MembershipHistoryCard";
 import { Button } from "~/components/ui/button";
-import { Form, FormField } from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { Role } from "~/generated/prisma/browser";
+import { formatSwedishDate, TYPE_CHIP, typeLabel } from "~/utils/adminMembers";
 import { api } from "~/utils/api";
-import { friendlyMembershipNames } from "~/server/utils/membership";
+import { useAppSession } from "~/utils/authClient";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
-import { updateMemberSchema } from "~/utils/zodSchemas";
 
 export default function AdminMemberPage() {
   const { user } = useAppSession();
   const { query } = useRouter();
-  const { data: member, refetch } = api.admin.getMemberById.useQuery(
-    { id: query.id as string },
-    { enabled: !!user && user.role === Role.ADMIN && !!query.id, staleTime: 0 }
-  );
-  const { mutateAsync: sendMemberLink, isPending } = api.admin.sendMemberLink.useMutation();
-  const { mutateAsync: updateMember, isPending: isUpdatingMember } = api.admin.updateMember.useMutation();
-
-  const form = useForm<z.infer<typeof updateMemberSchema>>({
-    resolver: zodResolver(updateMemberSchema),
-    defaultValues: {
-      id: member?.id,
-      firstName: member?.firstName,
-      lastName: member?.lastName,
-      email: member?.email,
-      phone: member?.phone
+  const id = query.id as string;
+  const {
+    data: member,
+    isLoading,
+    refetch
+  } = api.admin.getMemberById.useQuery(
+    { id },
+    {
+      enabled: !!user && user.role === Role.ADMIN && !!id,
+      staleTime: 0,
+      retry: (count, error) => error.data?.code !== "NOT_FOUND" && count < 3
     }
-  });
+  );
+  const { mutateAsync: sendMemberLink, isPending: isSending } = api.admin.sendMemberLink.useMutation();
 
-  useEffect(() => {
-    form.reset({
-      id: member?.id,
-      firstName: member?.firstName,
-      lastName: member?.lastName,
-      email: member?.email,
-      phone: member?.phone
-    });
-  }, [member]);
+  if (isLoading) {
+    return <p className="text-center">Laddar...</p>;
+  }
 
-  
   if (!member) {
-    return <p className="text-center">Laddar...</p>
+    return <p className="text-center">Medlemmen finns inte.</p>;
   }
 
-  
   const handleSendMemberLink = async () => {
-    await toast.promise(sendMemberLink({ id: member.id }), {
-      loading: 'Skickar medlemslänk...',
-      success: 'Medlemslänk skickad!',
-      error: 'Något gick fel, försök igen senare.'
-    })
+    try {
+      await toast.promise(sendMemberLink({ id: member.id }), {
+        loading: "Skickar medlemslänk...",
+        success: "Medlemslänk skickad!",
+        error: "Något gick fel, försök igen senare."
+      });
+    } catch {
+      // The error toast is already shown by toast.promise.
+    }
+  };
+
+  const active = member.activeMembership;
+  let meta = "Inget aktivt medlemskap";
+  if (active) {
+    if (active.becameMemberAt) {
+      meta = `${active.name} – ${typeLabel(active.type)} · blev medlem ${formatSwedishDate(active.becameMemberAt)} kl. ${formatSwedishTime(active.becameMemberAt, "HH:mm")}`;
+    } else if (active.type === "HONORARY") {
+      meta = `${active.name} · Hedersmedlem`;
+    } else {
+      meta = `${active.name} – ${typeLabel(active.type)}`;
+    }
   }
 
-  const handleUpdateMember = async (data: z.infer<typeof updateMemberSchema>) => {
-    await toast.promise(updateMember({ id: member.id, firstName: data.firstName, lastName: data.lastName, email: data.email, phone: data.phone }), {
-      loading: 'Uppdaterar...',
-      success: 'Uppdaterad!',
-      error: 'Något gick fel, försök igen senare.'
-    })
-    await refetch();
-  }
-  const isOwner = member.id === member.ownerId;
+  const sendLinkButton = (className?: string) => (
+    <Button type="button" size="lg" className={className} onClick={handleSendMemberLink} disabled={isSending}>
+      <MailIcon />
+      Skicka medlemslänk
+    </Button>
+  );
+  const cardButton = (className?: string) => (
+    <Button asChild variant="outline" size="lg" className={className}>
+      <Link href={`/medlem/${member.token}`}>
+        <IdCardIcon />
+        Visa medlemskort
+      </Link>
+    </Button>
+  );
 
   return (
-    <div className="flex flex-col justify-center align-middle">
-      <div className="flex flex-row gap-4 justify-center flex-wrap">
-        <Card title={member.name} badge={isOwner ? 'Ägare' : ''} className="w-96 h-fit">
-            <p>{member.activeMembership ? friendlyMembershipNames[member.activeMembership.type] : 'Inget aktivt medlemskap'}</p>
-            {member.activeMembership?.becameMemberAt && (
-              <p>Blev medlem: {formatSwedishTime(member.activeMembership.becameMemberAt, 'yyyy-MM-dd HH:mm')}</p>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-10">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-2">
+          <nav aria-label="Brödsmulor" className="text-sm text-slate-400">
+            <Link href="/admin" className="hover:underline">
+              Admin
+            </Link>{" "}
+            /{" "}
+            <Link href="/admin/members" className="hover:underline">
+              Medlemmar
+            </Link>{" "}
+            / {member.name}
+          </nav>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-3xl">{member.name}</h2>
+            {active && <span className={TYPE_CHIP[active.type]}>{typeLabel(active.type)}</span>}
+            {member.isFamilyOwner && (
+              <span className="rounded-full bg-slate-500/20 px-2 py-0.5 text-xs text-slate-300">Ägare</span>
             )}
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(handleUpdateMember)} className="flex flex-col gap-4">
-                {member.email && (
-                  <div className="flex flex-row gap-2 items-center">
-                    <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <Input {...field} className="w-full" />
-                    )}
-                    />
-                  <Button disabled={!form.formState.isDirty} type="submit" className="w-fit" variant="ghost">
-                    <SaveIcon />
-                  </Button>
-                </div>
-              )}
-              {member.phone && (
-                <div className="flex flex-row gap-2 items-center">
-                  <FormField
-                    control={form.control}
-                    name="phone"
-                    render={({ field }) => (
-                      <Input {...field} className="w-full" />
-                    )}
-                  />
-                  <Button disabled={!form.formState.isDirty} type="submit" className="w-fit" variant="ghost">
-                    <SaveIcon />
-                  </Button>
-                </div>
-              )}
-              </form>
-            </Form>
-            <Button onClick={handleSendMemberLink} disabled={isPending || isUpdatingMember}>
-              <MailIcon />
-              Skicka medlemslänk
-            </Button>
-            <Button asChild variant="outline">
-              <Link href={`/medlem/${member.token}`}>
-                  <IdCardIcon />
-                  Visa medlemskort
-              </Link>
-            </Button> 
-        </Card>   
-        {member.activeMembership?.type === 'FAMILY' && (
-          <FamilyMembers members={member.familyMembers} ownerId={member.ownerId} />
+          </div>
+          <p className="text-sm text-slate-400">{meta}</p>
+        </div>
+        {active && (
+          <div className="hidden gap-2 md:flex">
+            {sendLinkButton("w-fit")}
+            {cardButton("w-fit")}
+          </div>
         )}
       </div>
+
+      <div className="grid gap-4 md:grid-cols-2 md:items-start">
+        <MemberContactCard member={member} onSaved={() => void refetch()}>
+          {active && (
+            <>
+              {sendLinkButton("w-full")}
+              {cardButton("w-full")}
+            </>
+          )}
+        </MemberContactCard>
+        {member.familyMembers !== null && <FamilyCard member={member} onChanged={() => void refetch()} />}
+      </div>
+
+      <MembershipHistoryCard history={member.history} />
     </div>
-  )
+  );
 }
