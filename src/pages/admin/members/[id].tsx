@@ -14,6 +14,7 @@ import { Button } from "~/components/ui/button";
 import { Form, FormField } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
 import { api } from "~/utils/api";
+import { friendlyMembershipNames } from "~/server/utils/membership";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { updateMemberSchema } from "~/utils/zodSchemas";
 
@@ -31,6 +32,8 @@ export default function AdminMemberPage() {
     resolver: zodResolver(updateMemberSchema),
     defaultValues: {
       id: member?.id,
+      firstName: member?.firstName,
+      lastName: member?.lastName,
       email: member?.email,
       phone: member?.phone
     }
@@ -39,6 +42,8 @@ export default function AdminMemberPage() {
   useEffect(() => {
     form.reset({
       id: member?.id,
+      firstName: member?.firstName,
+      lastName: member?.lastName,
       email: member?.email,
       phone: member?.phone
     });
@@ -59,7 +64,7 @@ export default function AdminMemberPage() {
   }
 
   const handleUpdateMember = async (data: z.infer<typeof updateMemberSchema>) => {
-    await toast.promise(updateMember({ id: member.id, email: data.email, phone: data.phone }), {
+    await toast.promise(updateMember({ id: member.id, firstName: data.firstName, lastName: data.lastName, email: data.email, phone: data.phone }), {
       loading: 'Uppdaterar...',
       success: 'Uppdaterad!',
       error: 'Något gick fel, försök igen senare.'
@@ -72,8 +77,10 @@ export default function AdminMemberPage() {
     <div className="flex flex-col justify-center align-middle">
       <div className="flex flex-row gap-4 justify-center flex-wrap">
         <Card title={member.name} badge={isOwner ? 'Ägare' : ''} className="w-96 h-fit">
-            <p>{member.activeMembership.type}</p>
+            <p>{member.activeMembership ? friendlyMembershipNames[member.activeMembership.type] : 'Inget aktivt medlemskap'}</p>
+            {member.activeMembership?.becameMemberAt && (
               <p>Blev medlem: {formatSwedishTime(member.activeMembership.becameMemberAt, 'yyyy-MM-dd HH:mm')}</p>
+            )}
             <Form {...form}>
               <form onSubmit={form.handleSubmit(handleUpdateMember)} className="flex flex-col gap-4">
                 {member.email && (
@@ -117,7 +124,7 @@ export default function AdminMemberPage() {
               </Link>
             </Button> 
         </Card>   
-        {member.activeMembership.type === 'Familjemedlemskap' && (
+        {member.activeMembership?.type === 'FAMILY' && (
           <FamilyMembers members={member.familyMembers} ownerId={member.ownerId} />
         )}
       </div>

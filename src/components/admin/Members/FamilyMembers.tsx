@@ -76,7 +76,7 @@ export const FamilyMembers = ({ members, ownerId }: FamilyMembersProps) => {
           <li key={familyMember.id} className="space-y-2 pt-2">
             <div className="flex flex-row items-center justify-between">
               <p>{familyMember.name}</p>
-              {familyMember.id === ownerId && <Badge className="text-xs">Ägare</Badge>}
+              {familyMember.isOwner && <Badge className="text-xs">Ägare</Badge>}
             </div>
             {familyMember.email && <p>{familyMember.email}</p>}
             {familyMember.phone && <p>{familyMember.phone}</p>}

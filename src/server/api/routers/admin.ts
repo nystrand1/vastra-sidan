@@ -3,10 +3,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, createTRPCRouter } from "~/server/api/trpc";
 import { addFamilyMember } from "~/server/utils/admin/addFamilyMember";
-import {
-  formatActiveMember,
-  getActiveMember
-} from "~/server/utils/admin/getActiveMember";
+import { getActiveMember } from "~/server/utils/admin/getActiveMember";
+import { getMemberDetails } from "~/server/utils/admin/getMemberDetails";
 import {
   adminMemberFormatter,
   getActiveMembers
@@ -175,17 +173,15 @@ export const adminRouter = createTRPCRouter({
     }),
   getMemberById: adminProcedure
     .input(z.object({ id: z.string() }))
-    .query(async ({ input }) => {
-      const member = await getActiveMember(input.id);
+    .query(async ({ input, ctx }) => {
+      const member = await getMemberDetails(ctx.prisma, input.id);
       if (!member) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Member not found"
         });
       }
-      return {
-        ...formatActiveMember(member)
-      };
+      return member;
     }),
   sendMemberLink: adminProcedure
     .input(z.object({ id: z.string() }))
@@ -216,11 +212,23 @@ export const adminRouter = createTRPCRouter({
   updateMember: adminProcedure
     .input(updateMemberSchema)
     .mutation(async ({ input, ctx }) => {
+      const taken = await ctx.prisma.member.findFirst({
+        where: { email: input.email, id: { not: input.id } },
+        select: { id: true }
+      });
+      if (taken) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "E-postadressen används redan av en annan medlem."
+        });
+      }
       await ctx.prisma.member.update({
         where: { id: input.id },
         data: {
-          email: input.email ?? undefined,
-          phone: input.phone ?? undefined
+          firstName: input.firstName,
+          lastName: input.lastName,
+          email: input.email,
+          phone: input.phone
         }
       });
     }),

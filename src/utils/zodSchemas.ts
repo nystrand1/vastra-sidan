@@ -192,8 +192,10 @@ export const updatePasswordSchema = z
 
 export const updateMemberSchema = z.object({
   id: z.string(),
-  email: z.string().trim().toLowerCase().email().optional(),
-  phone: z.string().optional()
+  firstName: z.string().trim().min(1, { message: "Ange förnamn" }),
+  lastName: z.string().trim().min(1, { message: "Ange efternamn" }),
+  email: z.string().trim().toLowerCase().email({ message: "Felaktig email" }),
+  phone: z.string().trim()
 });
 
 export const updateParticipantSchema = z.object({
