@@ -25,7 +25,7 @@ export const MembershipHistoryCard = ({ history }: { history: MembershipHistoryR
             </thead>
             <tbody>
               {history.map((row) => (
-                <tr key={row.membershipId} className="border-b border-slate-700 last:border-b-0">
+                <tr key={row.rowKey} className="border-b border-slate-700 last:border-b-0">
                   <td className="p-3">{row.name}</td>
                   <td className="p-3">
                     <span className={TYPE_CHIP[row.type]}>{typeLabel(row.type)}</span>
@@ -40,7 +40,7 @@ export const MembershipHistoryCard = ({ history }: { history: MembershipHistoryR
         <ul className="flex flex-col gap-2 md:hidden">
           {history.map((row) => (
             <li
-              key={row.membershipId}
+              key={row.rowKey}
               className="flex flex-col gap-1 rounded-lg border border-slate-700 bg-slate-900 p-3"
             >
               <div className="flex flex-wrap items-center gap-2">

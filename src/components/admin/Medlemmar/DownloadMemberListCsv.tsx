@@ -7,10 +7,12 @@ import { downloadCsv } from "~/utils/csv";
 
 export const DownloadMemberListCsv = ({
   rows,
-  className
+  className,
+  disabled
 }: {
   rows: MemberListRow[];
   className?: string;
+  disabled?: boolean;
 }) => {
   const handleClick = () => {
     const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name, "sv"));
@@ -18,7 +20,7 @@ export const DownloadMemberListCsv = ({
   };
 
   return (
-    <Button variant="outline" className={cn("h-11 w-fit", className)} onClick={handleClick}>
+    <Button variant="outline" className={cn("h-11 w-fit", className)} onClick={handleClick} disabled={disabled}>
       <DownloadIcon className="h-4 w-4" />
       Ladda ner medlemslista
     </Button>

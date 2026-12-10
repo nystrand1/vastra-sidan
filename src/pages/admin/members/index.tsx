@@ -73,7 +73,7 @@ export default function AdminMembers() {
 
   const actions = (
     <>
-      <DownloadMemberListCsv rows={rows} className="w-full md:w-fit" />
+      <DownloadMemberListCsv rows={rows} className="w-full md:w-fit" disabled={isPlaceholderData} />
       <AddHonoraryMemberDialog triggerClassName="w-full md:w-fit" />
     </>
   );
@@ -143,7 +143,7 @@ export default function AdminMembers() {
           <MemberOverview rows={viewRows} viewLabel={viewLabel} type={type} onTypeChange={setType}>
             {/* Honorary first on mobile. */}
             <AddHonoraryMemberDialog triggerClassName="w-full" />
-            <DownloadMemberListCsv rows={rows} className="w-full" />
+            <DownloadMemberListCsv rows={rows} className="w-full" disabled={isPlaceholderData} />
           </MemberOverview>
 
           <MemberList

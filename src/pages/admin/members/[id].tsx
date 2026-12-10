@@ -35,10 +35,10 @@ export default function AdminMemberPage() {
     return <p className="text-center">Laddar...</p>;
   }
 
-  if (error) {
+  if (!member) {
     return (
       <p className="text-center">
-        {error.data?.code === "NOT_FOUND" ? "Medlemmen finns inte." : "Något gick fel, försök igen senare."}
+        {error?.data?.code === "NOT_FOUND" ? "Medlemmen finns inte." : "Något gick fel, försök igen senare."}
       </p>
     );
   }

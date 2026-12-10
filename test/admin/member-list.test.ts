@@ -1,6 +1,8 @@
 import { addDays, addMonths, addWeeks } from "date-fns";
 import { describe, expect, it } from "vitest";
+import { StripeRefundStatus } from "~/generated/prisma/client";
 import { adminCaller, userCaller } from "../helpers/caller";
+import { prisma } from "../helpers/db";
 import {
   createExpiredSeason,
   createHonoraryMembership,
@@ -90,6 +92,50 @@ describe("admin: member list", () => {
     });
 
     expect(rows.map((r) => r.id)).toEqual([a.id]);
+  });
+
+  it("dates the list by refunded and admin-added payments as the payment rules say", async () => {
+    const { regular, family } = await createSeason();
+    const paidAt = addDays(new Date(), -10);
+    // A linked payment still counts when it is the only one, even once refunded.
+    const refundedLinked = await createMemberWith({ memberships: [{ membership: regular, paidAt }] });
+    const payment = await prisma.stripePayment.findFirstOrThrow({ where: { members: { some: { id: refundedLinked.id } } } });
+    await prisma.stripeRefund.create({
+      data: {
+        stripeRefundId: "re_list_refund",
+        amount: payment.amount,
+        status: StripeRefundStatus.REFUNDED,
+        originalPaymentId: payment.id,
+        members: { connect: { id: refundedLinked.id } }
+      }
+    });
+    // An old unlinked payment is skipped once refunded, so there is no date.
+    const refundedUnlinked = await createMemberWith({
+      memberships: [{ membership: regular, paidAt, linked: false }]
+    });
+    await prisma.stripeRefund.create({
+      data: {
+        stripeRefundId: "re_list_unlinked",
+        amount: 25000,
+        status: StripeRefundStatus.REFUNDED,
+        originalPaymentId: (
+          await prisma.stripePayment.findFirstOrThrow({ where: { members: { some: { id: refundedUnlinked.id } } } })
+        ).id,
+        members: { connect: { id: refundedUnlinked.id } }
+      }
+    });
+    const comp = await createMemberWith({ memberships: [{ membership: family, paidAt, adminComp: true }] });
+
+    const rows = await adminCaller().admin.getMemberList({ kind: "active" });
+
+    const byId = (id: string) => rows.find((r) => r.id === id);
+    expect(byId(refundedLinked.id)).toMatchObject({ type: "REGULAR", becameMemberAt: paidAt });
+    expect(byId(refundedUnlinked.id)).toMatchObject({ type: "REGULAR", becameMemberAt: null });
+    expect(byId(comp.id)).toMatchObject({ type: "FAMILY", becameMemberAt: paidAt });
+  });
+
+  it("is only available to admins for the season list", async () => {
+    await expect(userCaller().admin.getMemberSeasons()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 
   it("returns seasons newest first, without honorary", async () => {

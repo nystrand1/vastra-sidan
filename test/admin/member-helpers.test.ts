@@ -48,6 +48,23 @@ describe("member helpers", () => {
     expect(admin.get("m25")?.id).toBe("c1");
     expect(admin.get("m26")?.id).toBe("c2");
   });
+  it("merges duplicate card rows, keeping the link and the refund from any of them", () => {
+    const linkedOnSecond = matchPayments(
+      [m25, m26],
+      [pay("a", "2025-02-01", null, false, "pi_dup"), pay("b", "2025-02-01", "m26", false, "pi_dup")]
+    );
+    expect(linkedOnSecond.get("m26")?.id).toBe("a");
+    expect(linkedOnSecond.get("m26")?.membershipId).toBe("m26");
+    expect(linkedOnSecond.get("m25")).toBeNull();
+    const refundedOnSecond = matchPayments(
+      [m25],
+      [pay("a", "2025-02-01", "m25", false, "pi_dup"), pay("b", "2025-02-01", "m25", true, "pi_dup")]
+    );
+    expect(refundedOnSecond.get("m25")?.refunded).toBe(true);
+    const input = [pay("a", "2025-02-01", null, false, "pi_dup"), pay("b", "2025-02-01", null, true, "pi_dup")];
+    matchPayments([m25], input);
+    expect(input[0]?.refunded).toBe(false);
+  });
   it("labels types, amounts and payments", () => {
     expect(TYPE_ORDER.map(typeLabel)).toEqual(["Ordinarie", "Ungdom", "Familj", "Heders"]);
     expect(formatKronor(25000)).toBe("250 kr");

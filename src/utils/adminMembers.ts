@@ -36,13 +36,24 @@ export const matchPayments = <P extends MatchablePayment>(
   memberships: { id: string; type: MembershipType; startDate: Date; endDate: Date }[],
   payments: P[]
 ): Map<string, P | null> => {
-  const seen = new Set<string>();
-  const unique = payments.filter((p) => {
-    if (p.stripePaymentId.startsWith(ADMIN_PREFIX)) return true;
-    if (seen.has(p.stripePaymentId)) return false;
-    seen.add(p.stripePaymentId);
-    return true;
-  });
+  // Duplicate card rows become one candidate that keeps a link and a refund from any of them.
+  const byStripeId = new Map<string, P>();
+  const unique: P[] = [];
+  for (const p of payments) {
+    if (p.stripePaymentId.startsWith(ADMIN_PREFIX)) {
+      unique.push(p);
+      continue;
+    }
+    const first = byStripeId.get(p.stripePaymentId);
+    if (!first) {
+      const copy = { ...p };
+      byStripeId.set(p.stripePaymentId, copy);
+      unique.push(copy);
+      continue;
+    }
+    first.membershipId ??= p.membershipId;
+    first.refunded ||= p.refunded;
+  }
 
   const result = new Map<string, P | null>();
   for (const m of memberships) {

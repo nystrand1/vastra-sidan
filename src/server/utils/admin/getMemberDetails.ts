@@ -7,6 +7,8 @@ import {
 import { matchPayments, paymentText } from "~/utils/adminMembers";
 
 export type MembershipHistoryRow = {
+  /** Unique per row, a refunded membership can appear once per payment */
+  rowKey: string;
   membershipId: string;
   name: string;
   type: MembershipType;
@@ -54,6 +56,7 @@ export const getMemberDetails = async (
   const history: (MembershipHistoryRow & { endDate: Date })[] = member.memberships.map((m) => {
     const payment = matched.get(m.id) ?? null;
     return {
+      rowKey: `membership-${m.id}`,
       membershipId: m.id,
       name: m.name,
       type: m.type,
@@ -74,6 +77,7 @@ export const getMemberDetails = async (
       const membership = lost.find((m) => m.id === payment.membershipId);
       if (!membership) continue;
       history.push({
+        rowKey: `payment-${payment.id}`,
         membershipId: membership.id,
         name: membership.name,
         type: membership.type,

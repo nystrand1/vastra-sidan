@@ -54,7 +54,15 @@ export const AddHonoraryMemberDialog = ({
     undefined,
     { staleTime: 0 }
   );
-  const { mutateAsync: addMember } = api.admin.addMember.useMutation();
+  const { mutateAsync: addMember } = api.admin.addMember.useMutation({
+    // The member can be saved even when the confirmation email fails, so refresh either way
+    onSettled: () =>
+      Promise.all([
+        utils.admin.getMemberList.invalidate(),
+        utils.admin.getMemberSeasons.invalidate(),
+        utils.admin.getActiveMembers.invalidate()
+      ])
+  });
 
   const form = useForm<z.infer<typeof adminAddMemberSchema>>({
     resolver: zodResolver(adminAddMemberSchema),
@@ -74,11 +82,6 @@ export const AddHonoraryMemberDialog = ({
   const handleSubmit = async (values: z.infer<typeof adminAddMemberSchema>) => {
     try {
       await addMember(values);
-      await Promise.all([
-        utils.admin.getMemberList.invalidate(),
-        utils.admin.getMemberSeasons.invalidate(),
-        utils.admin.getActiveMembers.invalidate()
-      ]);
       toast.success("Medlem tillagd");
       reset();
       setOpen(false);
