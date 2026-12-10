@@ -268,7 +268,7 @@ export const AwayGameForm = () => {
                           </FormControl>
                           <div>
                             <FormLabel>
-                              Ungdom (upp till 20 år)
+                              Ungdom (t.o.m. året man fyller 20)
                             </FormLabel>
                             <FormMessage />
                           </div>

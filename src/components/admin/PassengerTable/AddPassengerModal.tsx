@@ -238,7 +238,7 @@ export const AddPassengerModal = ({
                       checked={field.value}
                     />
                   </FormControl>
-                  <FormLabel>Ungdom (upp till 20 år)</FormLabel>
+                  <FormLabel>Ungdom (t.o.m. året man fyller 20)</FormLabel>
                   <FormMessage />
                 </FormItem>
               )}
