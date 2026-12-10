@@ -1,5 +1,9 @@
-query GetAwayGames {
-  awayGames: awaygames(first: 100, where: { stati: [PUBLISH, PRIVATE, DRAFT] }) {
+query GetAwayGames($after: String) {
+  awayGames: awaygames(first: 100, after: $after, where: { stati: [PUBLISH, PRIVATE, DRAFT] }) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
     nodes {
       id: databaseId
       status

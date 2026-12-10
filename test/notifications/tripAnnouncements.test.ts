@@ -51,7 +51,17 @@ const wordpressReturns = (games: ReturnType<typeof awayGame>[]) =>
   server.use(
     http.post("http://wordpress.test/graphql", () =>
       HttpResponse.json({
-        data: { awayGames: { __typename: "RootQueryToAwaygameConnection", nodes: games } }
+        data: {
+          awayGames: {
+            __typename: "RootQueryToAwaygameConnection",
+            pageInfo: {
+              __typename: "RootQueryToAwaygameConnectionPageInfo",
+              hasNextPage: false,
+              endCursor: null
+            },
+            nodes: games
+          }
+        }
       })
     )
   );

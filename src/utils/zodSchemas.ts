@@ -192,8 +192,10 @@ export const updatePasswordSchema = z
 
 export const updateMemberSchema = z.object({
   id: z.string(),
-  email: z.string().trim().toLowerCase().email().optional(),
-  phone: z.string().optional()
+  firstName: z.string().trim().min(1, { message: "Ange förnamn" }),
+  lastName: z.string().trim().min(1, { message: "Ange efternamn" }),
+  email: z.string().trim().toLowerCase().email({ message: "Felaktig email" }),
+  phone: z.string().trim()
 });
 
 export const updateParticipantSchema = z.object({
@@ -202,42 +204,13 @@ export const updateParticipantSchema = z.object({
   phone: z.string().optional()
 });
 
-export const adminAddMemberSchema = z
-  .object({
-    firstName: z.string({ required_error: "Ange förnamn" }).min(1, { message: "Ange förnamn" }),
-    lastName: z.string({ required_error: "Ange efternamn" }).min(1, { message: "Ange efternamn" }),
-    email: z.string({ required_error: "Ange email" }).trim().toLowerCase().email({ message: "Felaktig email" }),
-    phone: z.string({ required_error: "Ange telefonnummer" }).min(1, { message: "Ange telefonnummer" }),
-    membershipType: z.nativeEnum(MembershipType),
-    membershipId: z.string({ required_error: "Välj medlemskap" }).min(1, { message: "Välj medlemskap" }),
-    additionalMembers: z
-      .array(
-        z.object({
-          firstName: z.string({ required_error: "Ange förnamn" }).min(1, { message: "Ange förnamn" }),
-          lastName: z.string({ required_error: "Ange efternamn" }).min(1, { message: "Ange efternamn" }),
-          phone: z.string().optional(),
-          email: z.string({ required_error: "Ange email" }).trim().toLowerCase().email({ message: "Felaktig email" })
-        })
-      )
-      .max(MAX_FAMILY_MEMBERS, { message: `Max ${MAX_FAMILY_MEMBERS} familjemedlemmar` })
-      .optional()
-  })
-  .refine(
-    (x) => {
-      if (x.membershipType === MembershipType.FAMILY) {
-        return x.additionalMembers && x.additionalMembers.length > 0;
-      }
-      return true;
-    },
-    { message: "Familjemedlemskap kräver minst en familjemedlem", path: ["additionalMembers"] }
-  ).refine((x) => {
-    // All emails must be unique
-    if (x.membershipType === MembershipType.FAMILY) {
-      const emails = [x.email, ...(x.additionalMembers ?? []).map((m) => m.email)];
-      return new Set(emails).size === emails.length;
-    }
-    return true;
-  }, { message: 'Alla emailadresser måste vara unika', path: ['additionalMembers'] });
+export const adminAddMemberSchema = z.object({
+  firstName: z.string({ required_error: "Ange förnamn" }).min(1, { message: "Ange förnamn" }),
+  lastName: z.string({ required_error: "Ange efternamn" }).min(1, { message: "Ange efternamn" }),
+  email: z.string({ required_error: "Ange email" }).trim().toLowerCase().email({ message: "Felaktig email" }),
+  phone: z.string({ required_error: "Ange telefonnummer" }).min(1, { message: "Ange telefonnummer" }),
+  membershipId: z.string({ required_error: "Välj medlemskap" }).min(1, { message: "Välj medlemskap" })
+});
 
 export const addFamilyMemberSchema = z.object({
   ownerId: z.string(),
@@ -371,3 +344,10 @@ export const pushComposeSchema = z.object({
     .optional(),
   audience: pushAudienceInputSchema
 });
+
+export const memberListViewSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("active") }),
+  z.object({ kind: z.literal("season"), wordpressId: z.string().min(1) }),
+  z.object({ kind: z.literal("notRenewed"), wordpressId: z.string().min(1) })
+]);
+export type MemberListView = z.infer<typeof memberListViewSchema>;

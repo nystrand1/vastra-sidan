@@ -1,5 +1,6 @@
 import { prisma } from "~/server/db";
 import { paidPassengerQuery } from "../queryConstants/paidPassengerQuery";
+import { compareBusNames } from "~/utils/adminTrips";
 import { busesWithBookedSeats } from "~/server/utils/busCapacity";
 
 export const formatEventParticipant = (
@@ -12,7 +13,9 @@ export const formatEventParticipant = (
     phone: participant.phone,
     event: {
       ...participant.event,
-      buses: participant.event.buses.map((bus) => ({
+      buses: [...participant.event.buses]
+        .sort((a, b) => compareBusNames(a.name, b.name))
+        .map((bus) => ({
         ...bus,
         availableSeats: bus.seats - bus._count.passengers
       }))
