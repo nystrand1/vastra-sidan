@@ -76,7 +76,8 @@ export const publicRouter = createTRPCRouter({
         id: true,
         imageUrl: true,
         price: true,
-        name: true
+        name: true,
+        endDate: true
       },
       orderBy: {
         endDate: "desc"
