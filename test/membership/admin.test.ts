@@ -1,5 +1,5 @@
 import { StripePaymentStatus } from "~/generated/prisma/client";
-import { subMonths } from "date-fns";
+import { addMonths, subDays, subMonths } from "date-fns";
 import { describe, expect, it } from "vitest";
 import { adminCaller, publicCaller, userCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
@@ -210,5 +210,55 @@ describe("admin: add family member to an existing family", () => {
 
     const member = await findMember(kid.email);
     expect(member?.memberships.map((m) => m.id)).toEqual([thisSeason.family.id]);
+  });
+
+  describe("while two family seasons are active at once", () => {
+    const createOverlap = async (laterKids: number) => {
+      const current = await createSeason();
+      const later = await createSeason({
+        startDate: subDays(new Date(), 1),
+        endDate: addMonths(new Date(), 14),
+        name: "Medlemskap 2027"
+      });
+      const paidAt = subDays(new Date(), 5);
+      const owner = await createMemberWith({
+        lastName: "Ek",
+        memberships: [
+          { membership: current.family, paidAt },
+          { membership: later.family, paidAt }
+        ]
+      });
+      const kids = [];
+      for (let i = 0; i < laterKids; i++) {
+        kids.push(
+          await createMemberWith({
+            firstName: `Barn${i}`,
+            familyOwnerId: owner.id,
+            memberships: i === 0 ? [{ membership: current.family }, { membership: later.family }] : [{ membership: later.family }]
+          })
+        );
+      }
+      return { current, later, owner, kids };
+    };
+
+    it("adds the member to the latest-ending family membership, where the family card lists them", async () => {
+      const { later, owner } = await createOverlap(1);
+      const kid = familyMember();
+
+      await adminCaller().admin.addFamilyMember({ ownerId: owner.id, member: kid });
+
+      const added = await findMember(kid.email);
+      expect(added?.memberships.map((m) => m.id)).toEqual([later.family.id]);
+      const details = await adminCaller().admin.getMemberById({ id: owner.id });
+      expect(details.familyMembers?.map((f) => f.email)).toContain(kid.email);
+    });
+
+    it("counts the latest-ending membership against the limit of four", async () => {
+      const { owner } = await createOverlap(4);
+
+      await expect(
+        adminCaller().admin.addFamilyMember({ ownerId: owner.id, member: familyMember() })
+      ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Familjen har redan 4 familjemedlemmar" });
+    });
   });
 });
