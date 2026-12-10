@@ -279,7 +279,7 @@ export const PushComposer = () => {
 
         <div>
           <p className="mb-1 text-sm font-medium">Förhandsvisning</p>
-          <div className="flex max-w-sm items-start gap-3 rounded-lg border bg-card p-3 shadow-sm">
+          <div className="flex max-w-sm items-start gap-3 rounded-lg border border-slate-700 bg-slate-900 p-3 shadow-sm">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/icons/icon-192.png" alt="" className="h-10 w-10 rounded" />
             <div className="min-w-0">

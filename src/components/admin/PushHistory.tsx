@@ -17,11 +17,18 @@ export const PushHistory = () => {
   const items = data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-semibold">Skickade</h2>
-      {isLoading && <p>Laddar...</p>}
-      {!isLoading && items.length === 0 && <p>Inga notiser skickade ännu.</p>}
-      <ul className="divide-y">
+    <section
+      aria-labelledby="push-history-heading"
+      className="flex flex-col gap-4 rounded-xl bg-slate-800 p-4"
+    >
+      <h2 id="push-history-heading" className="text-xl font-semibold">
+        Skickade
+      </h2>
+      {isLoading && <p className="text-sm text-slate-400">Laddar...</p>}
+      {!isLoading && items.length === 0 && (
+        <p className="text-sm text-slate-400">Inga notiser skickade ännu.</p>
+      )}
+      <ul className="divide-y divide-slate-700">
         {items.map((item) => (
           <li key={item.id} className="py-2">
             <p className="break-words">
