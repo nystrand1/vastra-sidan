@@ -20,6 +20,7 @@ import {
   getEventParticipantById
 } from "~/server/utils/admin/getEventParticipantById";
 import { adminEventFormatter, getEvents } from "~/server/utils/admin/getEvents";
+import { getMemberList, getMemberSeasons } from "~/server/utils/admin/memberList";
 import { getRewindTrips, getSiriusMatchCandidates, linkTrip } from "~/server/utils/admin/rewindTrips";
 import {
   releaseExpiredSeatHolds,
@@ -37,6 +38,7 @@ import {
   addFamilyMemberSchema,
   adminAddMemberSchema,
   adminAddParticipantSchema,
+  memberListViewSchema,
   updateMemberSchema,
   updateParticipantSchema
 } from "~/utils/zodSchemas";
@@ -99,6 +101,8 @@ export const adminRouter = createTRPCRouter({
       });
       return res.checkedIn;
     }),
+  getMemberSeasons: adminProcedure.query(({ ctx }) => getMemberSeasons(ctx.prisma)),
+  getMemberList: adminProcedure.input(memberListViewSchema).query(({ ctx, input }) => getMemberList(ctx.prisma, input)),
   getActiveMembers: adminProcedure.query(async () => {
     const activeMembers = await getActiveMembers();
     return activeMembers.map(adminMemberFormatter);

@@ -371,3 +371,10 @@ export const pushComposeSchema = z.object({
     .optional(),
   audience: pushAudienceInputSchema
 });
+
+export const memberListViewSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("active") }),
+  z.object({ kind: z.literal("season"), wordpressId: z.string().min(1) }),
+  z.object({ kind: z.literal("notRenewed"), wordpressId: z.string().min(1) })
+]);
+export type MemberListView = z.infer<typeof memberListViewSchema>;
