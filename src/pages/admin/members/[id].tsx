@@ -113,7 +113,7 @@ export default function AdminMemberPage() {
         )}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 md:items-start">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
         <MemberContactCard member={member} onSaved={() => void refetch()}>
           {active && (
             <>
