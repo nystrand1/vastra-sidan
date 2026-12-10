@@ -18,7 +18,8 @@ export default function AdminMemberPage() {
   const id = query.id as string;
   const {
     data: member,
-    isLoading,
+    isPending,
+    error,
     refetch
   } = api.admin.getMemberById.useQuery(
     { id },
@@ -30,12 +31,16 @@ export default function AdminMemberPage() {
   );
   const { mutateAsync: sendMemberLink, isPending: isSending } = api.admin.sendMemberLink.useMutation();
 
-  if (isLoading) {
+  if (!id || isPending) {
     return <p className="text-center">Laddar...</p>;
   }
 
-  if (!member) {
-    return <p className="text-center">Medlemmen finns inte.</p>;
+  if (error) {
+    return (
+      <p className="text-center">
+        {error.data?.code === "NOT_FOUND" ? "Medlemmen finns inte." : "Något gick fel, försök igen senare."}
+      </p>
+    );
   }
 
   const handleSendMemberLink = async () => {
