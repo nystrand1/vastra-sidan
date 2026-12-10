@@ -11,7 +11,7 @@ import Card from "~/components/atoms/CardLink/CardLink";
 import { StripeWidget } from "~/components/common/StripeWidget/StripeWidget";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { friendlyMembershipNames } from "~/server/utils/membership";
@@ -85,12 +85,12 @@ export const MemberPage = () => {
       type: memberships.regular?.type
     },
     {
-      label: `${memberships.youth.name} - Ungdom (under 18) (${memberships.youth?.price / 100} kr)`,
+      label: `${memberships.youth.name} - Ungdom (t.o.m. året du fyller 20) (${memberships.youth?.price / 100} kr)`,
       value: memberships.youth?.id,
       type: memberships.youth?.type
     },
     {
-      label: `${memberships.family.name} - Familj (${memberships.family.price / 100} kr)`,
+      label: `${memberships.family.name} - Familj (max två vuxna) (${memberships.family.price / 100} kr)`,
       value: memberships.family?.id,
       type: memberships.family?.type
     }
@@ -227,6 +227,16 @@ export const MemberPage = () => {
                         ))}
                       </SelectContent>
                     </Select>
+                    {membershipType === 'YOUTH' && (
+                      <FormDescription>
+                        Ungdomsmedlemskap gäller till och med det år du fyller 20.
+                      </FormDescription>
+                    )}
+                    {membershipType === 'FAMILY' && (
+                      <FormDescription>
+                        Alla i familjen ska vara folkbokförda på samma adress. Högst två får vara vuxna, övriga ska vara ungdomar (till och med det år de fyller 20).
+                      </FormDescription>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
