@@ -20,6 +20,7 @@ import { MAX_FAMILY_MEMBERS } from "~/utils/constants";
 import { useAppSession } from "~/utils/authClient";
 import { createSSRHelper } from "~/utils/createSSRHelper";
 import { featureFlags } from "~/utils/featureFlags";
+import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import getStripe from "~/utils/stripePromise";
 import { memberSignupSchema } from "~/utils/zodSchemas";
 
@@ -97,6 +98,9 @@ export const MemberPage = () => {
   ];
 
 
+  // The membership on sale is for the year it ends, the same year /mina-medlemskap shows for it
+  const membershipYear = formatSwedishTime(memberships.regular.endDate, "yyyy");
+
   const membershipId = form.watch('membershipId');
   const selectedMembership = Object.values(memberships).find((x) => x?.id === membershipId);
 
@@ -146,7 +150,7 @@ export const MemberPage = () => {
         <Accordion items={[memberPerks]} className="mb-4 w-full" />
         <Form {...form}>
           <Card
-            title="Bli medlem i Västra Sidan"
+            title={`Bli medlem i Västra Sidan ${membershipYear}`}
             className="w-full"
           >
             <form onSubmit={form.handleSubmit(handleSignup)} className='space-y-2'>
