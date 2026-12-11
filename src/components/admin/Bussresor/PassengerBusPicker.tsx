@@ -57,7 +57,7 @@ export const PassengerBusPicker = ({
         <legend className="sr-only">Välj buss</legend>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
           {buses.map((bus) => {
-            const disabled = isFull(bus) && bus.id !== currentBusId;
+            const disabled = bus.cancelled || (isFull(bus) && bus.id !== currentBusId);
             const checked = bus.id === selectedBus;
             return (
               <label

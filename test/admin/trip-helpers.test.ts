@@ -49,6 +49,17 @@ describe("admin trip helpers", () => {
     expect(sportLabel(null)).toBeNull();
   });
 
+  it("labels a cancelled bus and leaves it out of the totals", () => {
+    expect(busLabel({ seats: 50, passengers: 50, cancelled: true })).toBe("Inställd");
+    expect(busLabel({ seats: 50, passengers: 3, cancelled: true })).toBe("Inställd");
+    expect(
+      seatTotals([
+        { seats: 50, passengers: 3, cancelled: true },
+        { seats: 20, passengers: 20, cancelled: false }
+      ])
+    ).toEqual({ taken: 20, seats: 20, full: true });
+  });
+
   it("picks the year filter's options and default", () => {
     expect(pastYearOptions([new Date("2026-03-01"), new Date("2025-09-01"), new Date("2026-10-01")], new Date("2026-12-09")))
       .toEqual({ years: [2026, 2025], defaultYear: 2026 });

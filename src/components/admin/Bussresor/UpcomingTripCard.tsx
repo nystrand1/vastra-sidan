@@ -8,13 +8,24 @@ import { type RouterOutputs } from "~/utils/api";
 import { relativeDay, seatTotals, sportLabel, tripHeading } from "~/utils/adminTrips";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { BusTileContent, SeatBar } from "./BusTile";
+import { CancelDialog } from "./CancelDialog";
 
 export type AdminTrip = RouterOutputs["admin"]["getEvents"][number];
 
-export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) => {
+export const UpcomingTripCard = ({
+  trip,
+  now,
+  onChanged
+}: {
+  trip: AdminTrip;
+  now: Date;
+  /** After cancelling the trip from the card */
+  onChanged: () => Promise<unknown>;
+}) => {
   const { taken, seats, full } = seatTotals(trip.buses);
   const sport = sportLabel(trip.sport);
   const unpublished = !trip.active;
+  const departed = new Date(trip.date) <= now;
   const meta = [
     sport,
     `${formatSwedishTime(trip.date, "EEEE HH:mm", { locale: sv })} · ${relativeDay(trip.date, now)}`
@@ -24,7 +35,10 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
 
   return (
     <li
-      className={cn("flex flex-col gap-4 rounded-xl bg-slate-800 p-4", unpublished && "opacity-70")}
+      className={cn(
+        "flex flex-col gap-4 rounded-xl bg-slate-800 p-4",
+        (unpublished || trip.cancelled) && "opacity-70"
+      )}
     >
       <div className="flex items-center gap-3">
         <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md bg-slate-900">
@@ -45,11 +59,31 @@ export const UpcomingTripCard = ({ trip, now }: { trip: AdminTrip; now: Date }) 
         </div>
       </div>
 
-      {unpublished ? (
-        <p className="text-sm">
-          <strong>Inte publicerad</strong> i WordPress.
-          {trip.passengerCount > 0 && ` ${trip.passengerCount} passagerare kvar.`}
-        </p>
+      {trip.cancelled ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">
+            <strong className="text-red-400">Inställd</strong>
+            {trip.cancelReason && `. ${trip.cancelReason}`}
+          </p>
+          <Button asChild variant="outline" className="h-11">
+            <Link href={`/admin/events/${trip.id}`}>Återbetalningar</Link>
+          </Button>
+        </div>
+      ) : unpublished ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">
+            <strong>Inte publicerad</strong> i WordPress.
+            {trip.passengerCount > 0 && ` ${trip.passengerCount} passagerare kvar.`}
+          </p>
+          {trip.passengerCount > 0 && !departed && (
+            <CancelDialog
+              eventId={trip.id}
+              title="Ställ in resa"
+              onDone={onChanged}
+              triggerClassName="w-full"
+            />
+          )}
+        </div>
       ) : (
         <>
           <div className="flex flex-col gap-2">

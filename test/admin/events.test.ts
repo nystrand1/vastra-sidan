@@ -81,4 +81,54 @@ describe("admin: trip queries", () => {
 
     expect(result.event.buses.map((b) => b.name)).toEqual(["Buss 2", "Buss 10"]);
   });
+
+  it("marks a cancelled bus, and a cancelled trip with its reason", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 49 },
+        { name: "Buss 2", seats: 49 }
+      ]
+    });
+    await adminCaller().admin.cancelBus({ busId: bus(event, 1) });
+
+    expect(await adminCaller().admin.getEvent({ id: event.id })).toMatchObject({
+      cancelled: false,
+      cancelReason: null,
+      buses: [
+        { name: "Buss 1", cancelled: true },
+        { name: "Buss 2", cancelled: false }
+      ]
+    });
+
+    await adminCaller().admin.cancelEvent({ eventId: event.id, reason: "Matchen är flyttad" });
+
+    const row = (await adminCaller().admin.getEvents()).find((r) => r.id === event.id);
+    expect(row).toMatchObject({
+      cancelled: true,
+      cancelReason: "Matchen är flyttad",
+      buses: [{ cancelled: true }, { cancelled: true }]
+    });
+    expect(await adminCaller().admin.getEvent({ id: event.id })).toMatchObject({
+      cancelled: true,
+      cancelReason: "Matchen är flyttad"
+    });
+  });
+
+  it("marks a passenger's cancelled bus", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 49 },
+        { name: "Buss 2", seats: 49 }
+      ]
+    });
+    const passenger = await createParticipant({ eventId: event.id, busId: bus(event, 2) });
+    await prisma.bus.update({ where: { id: bus(event, 1) }, data: { cancelledAt: new Date() } });
+
+    const result = await adminCaller().admin.getEventParticipantById({ id: passenger.id });
+
+    expect(result.event.buses).toMatchObject([
+      { name: "Buss 1", cancelled: true },
+      { name: "Buss 2", cancelled: false }
+    ]);
+  });
 });

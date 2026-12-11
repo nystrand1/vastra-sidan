@@ -36,7 +36,7 @@ import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { adminAddParticipantSchema } from "~/utils/zodSchemas";
 
-type Bus = { id: string; name: string; seats: number; passengers: number };
+type Bus = { id: string; name: string; seats: number; passengers: number; cancelled: boolean };
 
 const defaultValues = {
   firstName: "",
@@ -178,7 +178,7 @@ export const AddPassengerModal = ({
                     </FormControl>
                     <SelectContent>
                       {buses.map((bus) => {
-                        const availableSeats = bus.seats - bus.passengers;
+                        const availableSeats = bus.cancelled ? 0 : bus.seats - bus.passengers;
                         return (
                           <SelectItem
                             key={bus.id}
@@ -186,9 +186,11 @@ export const AddPassengerModal = ({
                             disabled={availableSeats <= 0}
                           >
                             {bus.name}{" "}
-                            {availableSeats > 0
-                              ? `(${bus.passengers}/${bus.seats})`
-                              : "(Fullbokad)"}
+                            {bus.cancelled
+                              ? "(Inställd)"
+                              : availableSeats > 0
+                                ? `(${bus.passengers}/${bus.seats})`
+                                : "(Fullbokad)"}
                           </SelectItem>
                         );
                       })}

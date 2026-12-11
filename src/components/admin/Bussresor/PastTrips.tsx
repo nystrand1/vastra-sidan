@@ -63,6 +63,7 @@ const busesText = (trip: AdminTrip) =>
   trip.buses.length === 1 ? "1 buss" : `${trip.buses.length} bussar`;
 
 const Registered = ({ trip, label }: { trip: AdminTrip; label?: string }) => {
+  if (trip.cancelled) return <span className="text-red-400">Inställd</span>;
   if (!trip.active) return <span className="text-amber-300">Inte publicerad</span>;
   const { taken, seats } = seatTotals(trip.buses);
   return (

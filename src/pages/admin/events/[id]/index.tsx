@@ -2,9 +2,11 @@ import { sv } from "date-fns/locale";
 import { type GetServerSidePropsContext } from "next";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CancelDialog } from "~/components/admin/Bussresor/CancelDialog";
 import { PassengerList } from "~/components/admin/Bussresor/PassengerList";
 import { TripBuses } from "~/components/admin/Bussresor/TripBuses";
+import { TripRefunds } from "~/components/admin/Bussresor/TripRefunds";
 import { TripTravellerCounts } from "~/components/admin/Bussresor/TripTravellerCounts";
 import { AddPassengerModal } from "~/components/admin/PassengerTable/AddPassengerModal";
 import { DownloadPassengerListCsv } from "~/components/admin/PassengerTable/DownloadPassengerListCsv";
@@ -19,17 +21,42 @@ export const AdminEventPage = () => {
   const { query } = useRouter();
   const { user } = useAppSession();
   const [selectedBus, setSelectedBus] = useState<string | null>(null);
+  const utils = api.useUtils();
+  const isAdmin = !!user && user.role === Role.ADMIN && !!query.id;
   const { data: event, isLoading } = api.admin.getEvent.useQuery(
     { id: query.id as string },
     {
-      enabled: !!user && user.role === Role.ADMIN && !!query.id,
+      enabled: isAdmin,
       staleTime: 0
     }
   );
+  const someCancelled = !!event && (event.cancelled || event.buses.some((bus) => bus.cancelled));
+  const { data: cancellation } = api.admin.getCancellation.useQuery(
+    { eventId: query.id as string },
+    {
+      enabled: isAdmin && someCancelled,
+      staleTime: 0,
+      // Refunds run in the background after cancelling
+      refetchInterval: (q) => (q.state.data?.refunds.running ? 3000 : false)
+    }
+  );
+
+  // Refunded travellers leave the passenger list: reload it once the refunds are done
+  const refunding = cancellation?.refunds.running ?? false;
+  const wasRefunding = useRef(refunding);
+  useEffect(() => {
+    if (wasRefunding.current && !refunding) void utils.admin.getEvent.invalidate();
+    wasRefunding.current = refunding;
+  }, [refunding, utils]);
 
   if (!event || isLoading) {
     return <p className="text-center">Laddar event...</p>;
   }
+
+  const refresh = () =>
+    Promise.all([utils.admin.getEvent.invalidate(), utils.admin.getCancellation.invalidate()]);
+  const departed = new Date(event.date) <= new Date();
+  const selected = event.buses.find((bus) => bus.name === selectedBus);
 
   const sport = sportLabel(event.sport);
   const meta = [
@@ -54,6 +81,14 @@ export const AdminEventPage = () => {
         buses={event.buses}
         triggerClassName="w-full md:w-fit"
       />
+      {!departed && !event.cancelled && (
+        <CancelDialog
+          eventId={event.id}
+          title="Ställ in resa"
+          onDone={refresh}
+          triggerClassName="w-full md:w-fit"
+        />
+      )}
     </>
   );
 
@@ -74,17 +109,47 @@ export const AdminEventPage = () => {
           <h2 className="text-3xl">{event.title}</h2>
           <p className="text-sm text-slate-400">
             {meta}
-            {!event.active && <span className="text-amber-300"> · Inte publicerad</span>}
+            {event.cancelled ? (
+              <span className="text-red-400">
+                {" "}
+                · Inställd{event.cancelReason && ` (${event.cancelReason})`}
+              </span>
+            ) : (
+              !event.active && <span className="text-amber-300"> · Inte publicerad</span>
+            )}
           </p>
         </div>
         <div className="hidden gap-2 md:flex">{actions}</div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_280px]">
-        <TripBuses buses={event.buses} selectedBus={selectedBus} onSelectBus={setSelectedBus}>
+        <TripBuses
+          buses={event.buses}
+          selectedBus={selectedBus}
+          onSelectBus={setSelectedBus}
+          selectedBusAction={
+            selected &&
+            !selected.cancelled &&
+            !departed && (
+              <CancelDialog
+                key={selected.id}
+                eventId={event.id}
+                busId={selected.id}
+                title={`Ställ in ${selected.name}`}
+                onDone={refresh}
+                triggerClassName="w-full md:w-fit"
+              />
+            )
+          }
+        >
           {actions}
         </TripBuses>
-        <TripTravellerCounts passengers={event.participants} />
+        <div className="flex flex-col gap-4">
+          <TripTravellerCounts passengers={event.participants} />
+          {someCancelled && cancellation && (
+            <TripRefunds eventId={event.id} refunds={cancellation.refunds} onRetried={refresh} />
+          )}
+        </div>
       </div>
 
       <PassengerList

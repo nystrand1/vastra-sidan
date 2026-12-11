@@ -12,6 +12,7 @@ export default function AdminEvent() {
   const { user } = useAppSession();
   const [showUnpublished, setShowUnpublished] = useState(false);
 
+  const utils = api.useUtils();
   const { data: events } = api.admin.getEvents.useQuery(undefined, {
     enabled: !!user && user.role === Role.ADMIN,
     staleTime: 0
@@ -59,7 +60,12 @@ export default function AdminEvent() {
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-4">
             {visible.map((trip) => (
-              <UpcomingTripCard key={trip.id} trip={trip} now={now} />
+              <UpcomingTripCard
+                key={trip.id}
+                trip={trip}
+                now={now}
+                onChanged={() => utils.admin.getEvents.invalidate()}
+              />
             ))}
           </ul>
         )}
