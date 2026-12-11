@@ -103,10 +103,13 @@ the 5–10 working days a card refund takes, and nobody is told anything by the 
    - Stripe refuses: record an ERROR row; the admin can retry.
    - The 36-hour rule and `refundable: false` don't apply: those rules are for travellers
      cancelling themselves.
-5. Emails (best effort, after the refunds have been asked for), only for the buses this call
-   cancels, so a retry sends none. Everyone is emailed once on that first run, whatever their
-   refund's outcome, so the copy says the money will be paid back, not that it's on its way.
-   A failed send isn't redone, like the booking confirmations today:
+   - A seat already refunded from the Stripe dashboard isn't refunded again: the webhook ties a
+     dashboard refund that completes a trip payment to the seats still booked on it (split by
+     price) and frees them. A partial dashboard refund can't be tied to a person; it's reported
+     to Sentry and left as before.
+5. Emails, sent before the refunds by the same background job (see Builder's calls). Each seat
+   is marked once its email is sent (`cancelNoticeSentAt`), so a retry or a second cancel emails
+   only who wasn't told. The copy says the money will be paid back, not that it's on its way:
    - every seat holder: "Bussen är inställd" with the reason, and where the money goes;
    - whoever gets the money, when that isn't the holder (the payer of a group booking, or the
      original buyer of a transferred seat): one email listing the seats refunded and the amount.

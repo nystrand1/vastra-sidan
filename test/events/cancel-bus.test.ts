@@ -314,6 +314,20 @@ describe("cancelling a bus", () => {
     });
   });
 
+  it("doesn't refund again a traveller refunded from the Stripe dashboard", async () => {
+    const { event, bus1, paymentIntent } = await tripWithTraveller();
+    await fakeStripe.refundFromDashboard(paymentIntent.id);
+
+    await cancelBus(bus1.id);
+    await settleCancellations();
+
+    expect(refundRequests()).toHaveLength(0);
+    expect((await adminCaller().admin.getCancellation({ eventId: event.id })).refunds).toMatchObject({
+      pending: 0,
+      left: 0
+    });
+  });
+
   it("refunds each traveller once when the admin clicks twice", async () => {
     const { bus1 } = await tripWithTraveller();
 
