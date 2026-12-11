@@ -648,3 +648,58 @@ describe("the emails when cancelling", () => {
     expect(emailTo(traveller.email).html).toContain("400 kr");
   });
 });
+
+describe("a payment that lands after cancelling", () => {
+  const confirmations = (eventName: string) =>
+    getSentEmails().filter((e) => e.subject === `Anmälan till ${eventName}`);
+
+  it("is refunded in full, with a cancellation email instead of a confirmation", async () => {
+    const event = await createEvent();
+    const bus = event.buses[0]!;
+    const { paymentIntent } = await book(event.id, [participantInput(bus.id, { email: "sen@test.se" })]);
+    fakeStripe.startProcessing(paymentIntent.id);
+
+    await cancelBus(bus.id);
+    await settleCancellations();
+    expect(refundRequests()).toEqual([]);
+
+    expect((await fakeStripe.succeedPayment(paymentIntent.id)).status).toBe(201);
+
+    const late = await prisma.participant.findFirstOrThrow({ where: { email: "sen@test.se" } });
+    expect(refundRequests()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({ payment_intent: paymentIntent.id, amount: "40000" }),
+        idempotencyKey: `cancel-${late.id}-0`
+      })
+    ]);
+    expect(confirmations(event.name)).toEqual([]);
+    expect(
+      getSentEmails().filter((e) => e.to === "sen@test.se" && e.subject?.endsWith("är inställd"))
+    ).toHaveLength(1);
+  });
+
+  it("refunds only the seats on the cancelled bus and confirms the rest", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 10 },
+        { name: "Buss 2", seats: 10 }
+      ]
+    });
+    const [bus1, bus2] = event.buses;
+    const { paymentIntent } = await book(event.id, [
+      participantInput(bus1!.id, { email: "installd@test.se" }),
+      participantInput(bus2!.id, { email: "aker@test.se" })
+    ]);
+    fakeStripe.startProcessing(paymentIntent.id);
+
+    await cancelBus(bus1!.id);
+    await settleCancellations();
+    expect((await fakeStripe.succeedPayment(paymentIntent.id)).status).toBe(201);
+
+    const onCancelled = await prisma.participant.findFirstOrThrow({ where: { email: "installd@test.se" } });
+    const onRunning = await prisma.participant.findFirstOrThrow({ where: { email: "aker@test.se" } });
+    expect(refundRequestsFor(onCancelled.id)).toHaveLength(1);
+    expect(refundRequestsFor(onRunning.id)).toHaveLength(0);
+    expect(confirmations(event.name).map((e) => e.to)).toEqual(["aker@test.se"]);
+  });
+});
