@@ -129,6 +129,31 @@ describe("syncing away games from WordPress", () => {
     });
   });
 
+  it("keeps a cancelled trip and bus cancelled when it syncs them again", async () => {
+    wordpressReturns([awayGame(1, true)]);
+    await cronCaller({ wordpress: apolloClient }).cron.syncEvents();
+    const cancelledAt = new Date("2026-12-01T10:00:00Z");
+    await prisma.vastraEvent.update({
+      where: { id: "1" },
+      data: { cancelledAt, cancelReason: "För få anmälda" }
+    });
+    await prisma.bus.update({
+      where: { id: "bus-1" },
+      data: { cancelledAt, cancelReason: "För få anmälda" }
+    });
+
+    await cronCaller({ wordpress: apolloClient }).cron.syncEvents();
+
+    expect(await prisma.vastraEvent.findUniqueOrThrow({ where: { id: "1" } })).toMatchObject({
+      cancelledAt,
+      cancelReason: "För få anmälda"
+    });
+    expect(await prisma.bus.findUniqueOrThrow({ where: { id: "bus-1" } })).toMatchObject({
+      cancelledAt,
+      cancelReason: "För få anmälda"
+    });
+  });
+
   it("marks a trip inactive when WordPress no longer returns it", async () => {
     wordpressReturns([awayGame(1, true), awayGame(2, true)]);
     await cronCaller({ wordpress: apolloClient }).cron.syncEvents();

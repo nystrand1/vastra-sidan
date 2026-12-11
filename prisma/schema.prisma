@@ -162,6 +162,10 @@ model VastraEvent {
   sport               Sport?
   /// An admin set the match or sport by hand: the sync leaves this trip alone.
   matchLinkedManually Boolean       @default(false)
+  /// Set when an admin cancels the trip on the site ("Ställ in resa"); the WordPress sync never writes it.
+  cancelledAt         DateTime?
+  /// The admin's reason, shown on the trip page and in the emails.
+  cancelReason        String?
 
   @@index([siriusMatchId])
 }
@@ -220,14 +224,18 @@ model SiriusMatch {
 }
 
 model Bus {
-  id         String        @id @default(cuid())
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
-  name       String
-  seats      Int
-  event      VastraEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  eventId    String
-  passengers Participant[]
+  id           String        @id @default(cuid())
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  name         String
+  seats        Int
+  event        VastraEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId      String
+  passengers   Participant[]
+  /// Set when an admin cancels the bus on the site ("Ställ in bussen"); the WordPress sync never writes it.
+  cancelledAt  DateTime?
+  /// The admin's reason, shown in the emails.
+  cancelReason String?
 
   @@index([eventId])
 }
@@ -400,6 +408,7 @@ enum PushKind {
   EXTRA_BUS
   FEW_SEATS
   CANCEL_REMINDER
+  TRIP_CANCELLED
   NEWS
   CHRONICLE
   NEW_MEMBERSHIP

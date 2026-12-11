@@ -22,8 +22,17 @@ import { sv } from "date-fns/locale/sv";
 
 const apiKey = env.WORDPRESS_API_KEY;
 
-/** A trip as WordPress describes it. The rewind's match link and sport are never part of it. */
-type WordpressEvent = Omit<VastraEvent, "siriusMatchId" | "sport" | "matchLinkedManually">;
+/**
+ * A trip as WordPress describes it. The rewind's match link and sport, and a cancellation made
+ * on the site, are never part of it, so the sync can't overwrite them.
+ */
+type WordpressEvent = Omit<
+  VastraEvent,
+  "siriusMatchId" | "sport" | "matchLinkedManually" | "cancelledAt" | "cancelReason"
+>;
+
+/** A bus as WordPress describes it. A cancellation made on the site is never part of it. */
+type WordpressBus = Omit<Bus, "cancelledAt" | "cancelReason">;
 
 export const baseUrl = env.NEXT_PUBLIC_WORDPRESS_URL;
 
@@ -137,7 +146,7 @@ export const awayGameMapper = ({ awayGameFields, id, status }: AwayGame) => ({
 
 export const awayGameToEvent = (
   awayGame: ReturnType<typeof awayGameMapper>
-): { event: WordpressEvent; buses: Bus[] } => {
+): { event: WordpressEvent; buses: WordpressBus[] } => {
   return {
     event: {
       id: awayGame.id.toString(),
@@ -166,7 +175,7 @@ export const awayGameToEvent = (
 
 const awayGameToBuses = (
   awayGame: ReturnType<typeof awayGameMapper>
-): Bus[] => {
+): WordpressBus[] => {
   // If VSK game, use the legacy ID
   return awayGame.buses.map((bus) => ({
     id:
@@ -220,7 +229,7 @@ export const upsertEvent = async (
 
 /** @returns whether the bus is new or changed. */
 export const upsertBus = async (
-  bus: Bus,
+  bus: WordpressBus,
   ctx: inferAsyncReturnType<typeof createTRPCContext>
 ) => {
   const existingBus = await ctx.prisma.bus.findUnique({
