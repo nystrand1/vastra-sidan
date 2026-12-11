@@ -26,6 +26,10 @@ import {
 } from "~/server/utils/busCapacity";
 import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfirmationEmail";
 import { sendMemberConfirmationEmail } from "~/server/utils/email/sendMemberConfirmationEmail";
+import {
+  BUS_CANCELLED_MESSAGE,
+  isBusCancelled
+} from "~/server/utils/tripCancellation/isCancelled";
 import { findOrCreateMember } from "~/server/utils/member/findOrCreateMember";
 import { normaliseEmail } from "~/utils/email";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
@@ -121,6 +125,10 @@ export const adminRouter = createTRPCRouter({
       const participant = await ctx.prisma.participant.findUnique({
         where: {
           id: input.participantId
+        },
+        include: {
+          event: { select: { cancelledAt: true } },
+          bus: { select: { cancelledAt: true } }
         }
       });
 
@@ -128,6 +136,14 @@ export const adminRouter = createTRPCRouter({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Participant not found"
+        });
+      }
+
+      // A seat on a cancelled bus is being refunded; it can't move to another bus
+      if (isBusCancelled(participant.bus, participant.event)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: BUS_CANCELLED_MESSAGE
         });
       }
 

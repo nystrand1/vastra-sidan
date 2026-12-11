@@ -8,6 +8,7 @@ import { captureException, captureMessage } from "@sentry/nextjs";
 import { TRPCError } from "@trpc/server";
 import { subMinutes } from "date-fns";
 import type Stripe from "stripe";
+import { BUS_CANCELLED_MESSAGE, isBusCancelled } from "./tripCancellation/isCancelled";
 
 /** How long an unpaid booking may wait for its payment before it's cancelled. */
 export const SEAT_HOLD_MINUTES = 15;
@@ -76,7 +77,8 @@ export const busesWithBookedSeats = () => ({
  * Locks the given buses of an event until the transaction ends and returns
  * them with their free seats. Check capacity and create the seat-holding
  * participants in the same transaction, so two bookings can't both take the
- * last seat. Buses that don't belong to the event are left out.
+ * last seat. Buses that don't belong to the event are left out. A cancelled bus
+ * (or a bus on a cancelled trip) has `cancelled` set and no free seats.
  */
 export const lockBusesWithFreeSeats = async (
   tx: Prisma.TransactionClient,
@@ -93,17 +95,25 @@ export const lockBusesWithFreeSeats = async (
       },
       eventId
     },
-    include: busesWithBookedSeats().buses.include
+    include: {
+      ...busesWithBookedSeats().buses.include,
+      event: { select: { cancelledAt: true } }
+    }
   });
-  return buses.map((bus) => ({
-    ...bus,
-    availableSeats: bus.seats - bus._count.passengers
-  }));
+  return buses.map(({ event, ...bus }) => {
+    const cancelled = isBusCancelled(bus, event);
+    return {
+      ...bus,
+      cancelled,
+      availableSeats: cancelled ? 0 : bus.seats - bus._count.passengers
+    };
+  });
 };
 
 /**
  * Runs `takeSeat` in a transaction with the bus locked, if it belongs to the
- * event and has a free seat. Throws "Bus not found" or "Bus is full" otherwise.
+ * event, isn't cancelled and has a free seat. Throws "Bus not found",
+ * `BUS_CANCELLED_MESSAGE` or "Bus is full" otherwise.
  */
 export const withFreeSeat = <T>(
   prisma: PrismaClient,
@@ -118,6 +128,12 @@ export const withFreeSeat = <T>(
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "Bus not found"
+      });
+    }
+    if (bus.cancelled) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: BUS_CANCELLED_MESSAGE
       });
     }
     if (bus.availableSeats <= 0) {

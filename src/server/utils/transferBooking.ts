@@ -10,6 +10,10 @@ import { type z } from "zod";
 import type { ParticipantWithBusAndEvent } from "~/server/api/routers/eventPayment";
 import { isEventCancelable } from "~/server/utils/event";
 import { participantRefundState } from "~/server/utils/refunds";
+import {
+  BUS_CANCELLED_MESSAGE,
+  isBusCancelled
+} from "~/server/utils/tripCancellation/isCancelled";
 import { type transferBookingSchema } from "~/utils/zodSchemas";
 
 const notFound = () =>
@@ -42,6 +46,7 @@ export const transferBooking = async (
       where: { id: found.id, cancellationToken: token },
       include: {
         event: true,
+        bus: { select: { cancelledAt: true } },
         stripePayments: { where: { status: StripePaymentStatus.SUCCEEDED } },
         stripeRefunds: { select: { stripeRefundId: true, status: true } }
       }
@@ -50,6 +55,10 @@ export const transferBooking = async (
 
     if (current.stripePayments.length === 0) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Bokningen är inte betald" });
+    }
+
+    if (isBusCancelled(current.bus, current.event)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: BUS_CANCELLED_MESSAGE });
     }
 
     const refundState = participantRefundState(current.stripeRefunds);

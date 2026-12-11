@@ -19,6 +19,10 @@ import { sendBookingTransferredEmail } from "~/server/utils/email/sendBookingTra
 import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfirmationEmail";
 import { isEventCancelable } from "~/server/utils/event";
 import { checkRefundStatus } from "~/server/utils/payment";
+import {
+  BUS_CANCELLED_MESSAGE,
+  isBusCancelled
+} from "~/server/utils/tripCancellation/isCancelled";
 import { participantRefundState } from "~/server/utils/refunds";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { transferBooking } from "~/server/utils/transferBooking";
@@ -220,6 +224,13 @@ export const eventPaymentRouter = createTRPCRouter({
           });
         }
 
+        if (buses.some((bus) => bus.cancelled)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: BUS_CANCELLED_MESSAGE
+          });
+        }
+
         const someBusIsFull = buses.some((bus) => {
           const participantsOnBus = input.participants.filter(
             (p) => p.busId === bus.id
@@ -361,6 +372,7 @@ export const eventPaymentRouter = createTRPCRouter({
         },
         include: {
           event: true,
+          bus: { select: { cancelledAt: true } },
           transfers: { select: { id: true } },
           stripeRefunds: {
             select: {
@@ -385,6 +397,14 @@ export const eventPaymentRouter = createTRPCRouter({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Participant not found"
+        });
+      }
+
+      // Cancelling the bus refunds everyone on it in full
+      if (isBusCancelled(participant.bus, participant.event)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `${BUS_CANCELLED_MESSAGE}. Du får tillbaka hela beloppet.`
         });
       }
 
@@ -651,6 +671,10 @@ export const eventPaymentRouter = createTRPCRouter({
       const participant = await ctx.prisma.participant.findFirst({
         where: {
           cancellationToken: input.token
+        },
+        include: {
+          event: { select: { cancelledAt: true } },
+          bus: { select: { cancelledAt: true } }
         }
       });
 
@@ -658,6 +682,14 @@ export const eventPaymentRouter = createTRPCRouter({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Participant not found"
+        });
+      }
+
+      // A seat on a cancelled bus is being refunded; it can't move to another bus
+      if (isBusCancelled(participant.bus, participant.event)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: BUS_CANCELLED_MESSAGE
         });
       }
 
