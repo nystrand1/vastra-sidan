@@ -67,11 +67,15 @@ for later, because they touch payments and families.
   is before now. Honorary memberships are not seasons.
 - **Active member** = has a membership with `startDate ≤ now ≤ endDate`, as today's
   `getActiveMembers`. Their **row membership** is the active membership with the latest `endDate`.
-- **Season member** (for season S) = has a non-honorary membership whose `wordpressId` is S's.
-  The row membership is that membership. (Honorary rows are filtered by type, not by
-  `wordpressId`, in case a hand-made one reused a season's id.)
-- **Not renewed after S** = a season member of S who has no membership with `endDate ≥ now`, so
-  nothing active and nothing bought for later. Offered only for the latest ended season.
+- **Season member** (for season S) = has a non-honorary membership whose `wordpressId` is S's,
+  or is an honorary member. The row membership is the honorary membership if they have one, so
+  an honorary member who also paid for S counts once, under Heders, as in the active view;
+  otherwise it is the S membership. Honorary members count in every season, including ones before
+  they became honorary: there is no date per member for that (decided 2026-12-11). (Honorary rows
+  are filtered by type, not by `wordpressId`, in case a hand-made one reused a season's id.)
+- **Not renewed after S** = a non-honorary season member of S who has no membership with
+  `endDate ≥ now`, so nothing active and nothing bought for later. Honorary members never appear
+  here. Offered only for the latest ended season.
 - **Payment for a membership.** Only the member's SUCCEEDED `StripePayment`s count. Card payments
   are deduplicated by `stripePaymentId`, as `getMyMemberships` does. Admin rows
   (`admin-comp-<ownerId>`) can repeat one id across seasons, so they count one by one.
@@ -236,7 +240,8 @@ Kronor = `amount / 100`, Swedish number format, without decimals when whole. Und
 Today the code lets admins add any membership that's on sale. The product owner confirmed
 (2026-12-10) that only honorary memberships should be added from admin, and that honorary
 membership is one hand-made, open-ended row (the sync never creates one). So honorary members
-always appear under "Aktiva medlemmar", and the "Visa" picker needs no honorary entries.
+always appear under "Aktiva medlemmar" and in every season, and the "Visa" picker needs no
+honorary entries. After each membership sync the honorary row takes the newest season's card.
 
 **Lägg till hedersmedlem** opens a dialog titled "Lägg till hedersmedlem". At the top is a block
 showing the honorary membership, with its name and "Utan betalning". If several honorary
