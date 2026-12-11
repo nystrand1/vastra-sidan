@@ -3,10 +3,12 @@ import { captureException } from "@sentry/nextjs";
 import { TRPCError } from "@trpc/server";
 import type Stripe from "stripe";
 import { cancelPendingPayment } from "~/server/utils/busCapacity";
+import { sendTripCancelledEmails } from "~/server/utils/email/sendTripCancelledEmails";
 import { participantRefundState } from "~/server/utils/refunds";
 import { tripCancelledCopy } from "~/server/utils/push/copy";
 import { sendPush } from "~/server/utils/push/send";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
+import { inParallel } from "./inParallel";
 import { refundSeat } from "./refundSeat";
 import { type SeatToRefund, seatsToRefund } from "./seatsToRefund";
 
@@ -50,27 +52,19 @@ const startJob = (eventId: string, job: () => Promise<void>) => {
 };
 
 /** Refunds the seats, a few at a time. A failure is recorded per seat; the admin retries. */
-const refundSeats = async (prisma: PrismaClient, seats: SeatToRefund[]) => {
-  let next = 0;
-  const worker = async () => {
-    while (next < seats.length) {
-      const seat = seats[next++]!;
-      try {
-        await refundSeat(prisma, {
-          participantId: seat.participantId,
-          payment: seat.payment,
-          amount: seat.amount,
-          attempt: seat.attempt
-        });
-      } catch (error) {
-        captureException(error, { extra: { participantId: seat.participantId } });
-      }
+const refundSeats = (prisma: PrismaClient, seats: SeatToRefund[]) =>
+  inParallel(seats, REFUND_CONCURRENCY, async (seat) => {
+    try {
+      await refundSeat(prisma, {
+        participantId: seat.participantId,
+        payment: seat.payment,
+        amount: seat.amount,
+        attempt: seat.attempt
+      });
+    } catch (error) {
+      captureException(error, { extra: { participantId: seat.participantId } });
     }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(REFUND_CONCURRENCY, seats.length) }, worker)
-  );
-};
+  });
 
 /**
  * Sets `cancelledAt` and the reason on the target's buses (and on the trip, for a whole trip),
@@ -235,7 +229,21 @@ export const cancelTrip = async (
 
   const toRefund = (await seatsToRefund(ctx.prisma, { busIds })).length;
   startJob(event.id, async () => {
-    await refundSeats(ctx.prisma, await seatsToRefund(ctx.prisma, { busIds }));
+    const seats = await seatsToRefund(ctx.prisma, { busIds });
+    await refundSeats(ctx.prisma, seats);
+    // Once, for the buses this call cancelled, whatever came of the refunds: the copy says the
+    // money will come back, and a refund that failed is retried by an admin
+    const newlyCancelled = new Map(marked.newlyCancelled.map((bus) => [bus.id, bus.name]));
+    await sendTripCancelledEmails(
+      seats.filter((seat) => newlyCancelled.has(seat.busId)),
+      {
+        eventName: event.name,
+        eventDate: event.date,
+        busNames: newlyCancelled,
+        wholeTrip: "eventId" in target,
+        reason
+      }
+    );
     await revalidatePages(awayGamePaths([event.id]));
   });
   return { toRefund };

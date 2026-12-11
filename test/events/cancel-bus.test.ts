@@ -9,6 +9,7 @@ import { createEvent, createPushDevice, createUser, participantInput } from "../
 import { book, bookAndPay } from "../helpers/flows";
 import { settlePushes } from "../helpers/push";
 import { getPushRequests } from "../mocks/pushService";
+import { getSentEmails } from "../mocks/ses";
 import { server } from "../mocks/server";
 import { fakeStripe } from "../mocks/stripe";
 
@@ -512,5 +513,138 @@ describe("the push when cancelling", () => {
       { onceKey: `trip-cancelled:${event.id}`, title: `Resan till ${event.name} är inställd` }
     ]);
     expect(getPushRequests()).toHaveLength(2);
+  });
+});
+
+describe("the emails when cancelling", () => {
+  const cancelEmails = () => getSentEmails().filter((e) => e.subject?.endsWith("är inställd"));
+  const emailTo = (email: string) => {
+    const emails = cancelEmails().filter((e) => e.to === email);
+    expect(emails).toHaveLength(1);
+    return emails[0]!;
+  };
+
+  it("tells a traveller who paid for themselves what they get back", async () => {
+    const { event, bus1, traveller } = await tripWithTraveller();
+
+    await cancelBus(bus1.id, "För få anmälda");
+    await settleCancellations();
+
+    expect(cancelEmails()).toHaveLength(1);
+    const email = emailTo(traveller.email);
+    expect(email.subject).toBe(`Buss 1 till ${event.name} är inställd`);
+    expect(email.html).toContain("400 kr");
+    expect(email.html).toContain("För få anmälda");
+    expect(email.html).toContain("info@vastrasidan.se");
+  });
+
+  it("tells a signed-in payer the total, and the travellers who gets the money", async () => {
+    const event = await createEvent();
+    const busId = event.buses[0]!.id;
+    const travellers = [participantInput(busId), participantInput(busId)];
+    const clientSecret = await userCaller({ email: "betalare@test.se" }).eventPayment.requestStripePayment({
+      eventId: event.id,
+      participants: travellers
+    });
+    await fakeStripe.succeedPayment(fakeStripe.paymentIntentByClientSecret(clientSecret).id);
+
+    await cancelBus(busId);
+    await settleCancellations();
+
+    expect(cancelEmails()).toHaveLength(3);
+    expect(emailTo("betalare@test.se").html).toContain("800 kr");
+    for (const t of travellers) {
+      const html = emailTo(t.email).html!;
+      expect(html).toContain("den som betalade bokningen");
+      expect(html).not.toContain("betalar tillbaka");
+    }
+  });
+
+  it("tells the new holder of a transferred seat that the buyer gets the money", async () => {
+    const { bus1, traveller } = await tripWithTraveller();
+    await publicCaller().eventPayment.transferBooking({
+      token: traveller.cancellationToken!,
+      firstName: "Kalle",
+      lastName: "Köpare",
+      email: "kalle@test.se",
+      phone: "0701112233",
+      consent: true
+    });
+
+    await cancelBus(bus1.id);
+    await settleCancellations();
+
+    expect(cancelEmails()).toHaveLength(2);
+    expect(emailTo("kalle@test.se").html).toContain("den som köpte platsen från början");
+    expect(emailTo(traveller.email).html).toContain("400 kr");
+  });
+
+  it("tells a free traveller without promising money back", async () => {
+    const event = await createEvent();
+    const bus = event.buses[0]!;
+    await adminCaller().admin.addParticipant({
+      eventId: event.id,
+      busId: bus.id,
+      firstName: "Gratis",
+      lastName: "Gäst",
+      email: "gratis@test.se",
+      phone: "0701234567",
+      member: false,
+      youth: false
+    });
+
+    await cancelBus(bus.id);
+    await settleCancellations();
+
+    expect(cancelEmails()).toHaveLength(1);
+    expect(emailTo("gratis@test.se").html).not.toContain("betalar tillbaka");
+  });
+
+  it("sends one email per person when the whole trip is cancelled", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 10 },
+        { name: "Buss 2", seats: 10 }
+      ]
+    });
+    const [bus1, bus2] = event.buses;
+    const { participants } = await bookAndPay(event.id, [
+      participantInput(bus1!.id),
+      participantInput(bus2!.id, { email: "tva@test.se" })
+    ]);
+
+    await cancelEvent(event.id);
+    await settleCancellations();
+
+    expect(cancelEmails().map((e) => e.to).sort()).toEqual(
+      participants.map((p) => p.email).sort()
+    );
+    expect(cancelEmails().every((e) => e.subject === `Resan till ${event.name} är inställd`)).toBe(
+      true
+    );
+  });
+
+  it("sends nothing when the admin retries the refunds or cancels again", async () => {
+    const { event, bus1 } = await tripWithTraveller();
+    refuseNextRefund();
+    await cancelBus(bus1.id);
+    await settleCancellations();
+    expect(cancelEmails()).toHaveLength(1);
+
+    await adminCaller().admin.retryCancellationRefunds({ eventId: event.id });
+    await cancelBus(bus1.id);
+    await settleCancellations();
+
+    expect(cancelEmails()).toHaveLength(1);
+  });
+
+  it("emails a traveller whose refund Stripe refused: the money will still come back", async () => {
+    const { bus1, traveller } = await tripWithTraveller();
+    refuseNextRefund();
+
+    await cancelBus(bus1.id);
+    await settleCancellations();
+
+    expect(emailTo(traveller.email).html).toContain("400 kr");
   });
 });
