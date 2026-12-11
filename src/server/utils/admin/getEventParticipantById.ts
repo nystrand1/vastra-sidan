@@ -2,6 +2,7 @@ import { prisma } from "~/server/db";
 import { paidPassengerQuery } from "../queryConstants/paidPassengerQuery";
 import { compareBusNames } from "~/utils/adminTrips";
 import { busesWithBookedSeats } from "~/server/utils/busCapacity";
+import { isBusCancelled } from "~/server/utils/tripCancellation/isCancelled";
 
 export const formatEventParticipant = (
   participant: NonNullable<Awaited<ReturnType<typeof getEventParticipantById>>>
@@ -15,10 +16,14 @@ export const formatEventParticipant = (
       ...participant.event,
       buses: [...participant.event.buses]
         .sort((a, b) => compareBusNames(a.name, b.name))
-        .map((bus) => ({
-        ...bus,
-        availableSeats: bus.seats - bus._count.passengers
-      }))
+        .map((bus) => {
+          const cancelled = isBusCancelled(bus, participant.event);
+          return {
+            ...bus,
+            cancelled,
+            availableSeats: cancelled ? 0 : bus.seats - bus._count.passengers
+          };
+        })
     },
     member: participant.member,
     youth: participant.youth,

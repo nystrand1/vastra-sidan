@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excerpt, newMembershipCopy, newsCopy } from "~/server/utils/push/copy";
+import { excerpt, newMembershipCopy, newsCopy, tripCancelledCopy } from "~/server/utils/push/copy";
 
 describe("push copy from WordPress text", () => {
   it("decodes HTML entities", () => {
@@ -25,6 +25,29 @@ describe("push copy from WordPress text", () => {
     });
     expect(newMembershipCopy({ name: "Medlemskap 2027 &#8211; Familj" }).title).toBe(
       "Medlemskap 2027 – Familj är här!"
+    );
+  });
+});
+
+describe("cancelled trip copy", () => {
+  const event = { name: "Västerås SK - 05 januari", description: "", date: new Date() };
+
+  it("names the bus, or the whole trip", () => {
+    expect(tripCancelledCopy(event, "Buss 2", null)).toEqual({
+      title: "Buss 2 till Västerås SK - 05 januari är inställd",
+      body: "Alla som har betalat får tillbaka hela beloppet."
+    });
+    expect(tripCancelledCopy(event, null, null).title).toBe(
+      "Resan till Västerås SK - 05 januari är inställd"
+    );
+  });
+
+  it("starts with the reason, without doubling its full stop", () => {
+    expect(tripCancelledCopy(event, null, "För få anmälda").body).toBe(
+      "För få anmälda. Alla som har betalat får tillbaka hela beloppet."
+    );
+    expect(tripCancelledCopy(event, null, "Matchen är flyttad.").body).toBe(
+      "Matchen är flyttad. Alla som har betalat får tillbaka hela beloppet."
     );
   });
 });

@@ -28,7 +28,9 @@ const mockBus: EventSignUpProps["participant"]["bus"] = {
   eventId: "testevent",
   seats: 50,
   createdAt: new Date(),
-  updatedAt: new Date()
+  updatedAt: new Date(),
+  cancelledAt: null,
+  cancelReason: null
 };
 
 const mockEvent: EventSignUpProps["participant"]["event"] = {
@@ -46,7 +48,9 @@ const mockEvent: EventSignUpProps["participant"]["event"] = {
   refundable: true,
   siriusMatchId: null,
   sport: null,
-  matchLinkedManually: false
+  matchLinkedManually: false,
+  cancelledAt: null,
+  cancelReason: null
 };
 
 const mockParticipant: EventSignUpProps["participant"] = {
@@ -67,7 +71,8 @@ const mockParticipant: EventSignUpProps["participant"] = {
   note: "Testnote",
   busId: "testbus",
   event: mockEvent,
-  checkedIn: false
+  checkedIn: false,
+  cancelNoticeSentAt: null
 };
 
 // VERCEL_URL on Vercel previews, WEBSITE_URL on EC2

@@ -9,6 +9,7 @@ import { bookAndPay, signUpAndPay } from "../helpers/flows";
 import { getSentEmails } from "../mocks/ses";
 import { server } from "../mocks/server";
 import { fakeStripe, postToWebhook } from "../mocks/stripe";
+import { seatHoldingPassengerWhere } from "~/server/utils/busCapacity";
 
 
 /** SES rejects the next email (a non-retryable error, so the SDK doesn't retry it). */
@@ -247,6 +248,76 @@ describe("Stripe webhook", () => {
       expect(await prisma.stripeRefund.count()).toBe(1);
       expect(captureMessage).toHaveBeenCalledWith(
         `Skipped recording Stripe refund ${refund!.id}: already counted as refunded`,
+        expect.objectContaining({ level: "warning" })
+      );
+    });
+
+    it("frees the seats of a trip payment refunded in full from the Stripe dashboard", async () => {
+      const event = await createEvent();
+      const busId = event.buses[0]!.id;
+      await bookAndPay(event.id, [participantInput(busId), participantInput(busId)]);
+      const { paymentIntent } = await bookAndPay(event.id, [
+        participantInput(busId),
+        participantInput(busId)
+      ]);
+
+      const res = await fakeStripe.refundFromDashboard(paymentIntent.id);
+
+      expect(res.status).toBe(201);
+      const [refund] = fakeStripe.refunds();
+      const refunded = await prisma.participant.findMany({
+        where: { stripePayments: { some: { stripePaymentId: paymentIntent.id } } },
+        include: { stripeRefunds: true }
+      });
+      for (const seat of refunded) {
+        expect(seat.cancellationDate).not.toBeNull();
+        expect(seat.stripeRefunds).toEqual([
+          expect.objectContaining({ stripeRefundId: refund!.id, status: StripeRefundStatus.REFUNDED })
+        ]);
+      }
+      const rows = await prisma.stripeRefund.findMany();
+      expect(rows.reduce((sum, row) => sum + row.amount, 0)).toBe(refund!.amount);
+      // Only the other booking still holds seats
+      expect(await prisma.participant.count({ where: seatHoldingPassengerWhere() })).toBe(2);
+    });
+
+    it("frees only the seats still booked when the rest of a payment is refunded from the dashboard", async () => {
+      const event = await createEvent();
+      const busId = event.buses[0]!.id;
+      const { paymentIntent, participants } = await bookAndPay(event.id, [
+        participantInput(busId),
+        participantInput(busId)
+      ]);
+      await publicCaller().eventPayment.cancelBooking({ token: participants[0]!.cancellationToken! });
+      const [ownRefund] = fakeStripe.refunds();
+      await fakeStripe.completeRefund(ownRefund!.id);
+
+      await fakeStripe.refundFromDashboard(paymentIntent.id);
+
+      const dashboardRefund = fakeStripe.refunds().at(-1)!;
+      const rows = await prisma.stripeRefund.findMany({ where: { stripeRefundId: dashboardRefund.id } });
+      expect(rows).toEqual([
+        expect.objectContaining({
+          participantId: participants[1]!.id,
+          amount: dashboardRefund.amount,
+          status: StripeRefundStatus.REFUNDED
+        })
+      ]);
+    });
+
+    it("reports a partial dashboard refund on a trip payment instead of guessing whose it is", async () => {
+      const event = await createEvent();
+      const busId = event.buses[0]!.id;
+      const { paymentIntent } = await bookAndPay(event.id, [participantInput(busId), participantInput(busId)]);
+
+      await fakeStripe.refundFromDashboard(paymentIntent.id, 10000);
+
+      const [refund] = fakeStripe.refunds();
+      expect(await prisma.stripeRefund.findMany()).toEqual([
+        expect.objectContaining({ stripeRefundId: refund!.id, participantId: null })
+      ]);
+      expect(captureMessage).toHaveBeenCalledWith(
+        `Stripe refund ${refund!.id} covers part of a trip payment: no seat was released`,
         expect.objectContaining({ level: "warning" })
       );
     });

@@ -26,6 +26,15 @@ import {
 } from "~/server/utils/busCapacity";
 import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfirmationEmail";
 import { sendMemberConfirmationEmail } from "~/server/utils/email/sendMemberConfirmationEmail";
+import {
+  BUS_CANCELLED_MESSAGE,
+  isBusCancelled
+} from "~/server/utils/tripCancellation/isCancelled";
+import {
+  cancelTrip,
+  cancellationOverview,
+  retryCancellationRefunds
+} from "~/server/utils/tripCancellation";
 import { findOrCreateMember } from "~/server/utils/member/findOrCreateMember";
 import { normaliseEmail } from "~/utils/email";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
@@ -34,6 +43,7 @@ import {
   addFamilyMemberSchema,
   adminAddMemberSchema,
   adminAddParticipantSchema,
+  cancelReasonSchema,
   memberListViewSchema,
   updateMemberSchema,
   updateParticipantSchema
@@ -84,6 +94,25 @@ export const adminRouter = createTRPCRouter({
       const event = await getEvent(input.id);
       return adminSingleEventFormatter(event);
     }),
+  /** "Ställ in bussen": cancels the bus and refunds everyone on it in full. Again = retry. */
+  cancelBus: adminProcedure
+    .input(z.object({ busId: z.string(), reason: cancelReasonSchema }))
+    .mutation(({ ctx, input }) =>
+      cancelTrip(ctx, { busId: input.busId }, input.reason || null)
+    ),
+  /** "Ställ in resa": cancels the trip and all its buses, and refunds everyone in full. Again = retry. */
+  cancelEvent: adminProcedure
+    .input(z.object({ eventId: z.string(), reason: cancelReasonSchema }))
+    .mutation(({ ctx, input }) =>
+      cancelTrip(ctx, { eventId: input.eventId }, input.reason || null)
+    ),
+  /** "Försök igen" on the "Återbetalningar" card. */
+  retryCancellationRefunds: adminProcedure
+    .input(z.object({ eventId: z.string() }))
+    .mutation(({ ctx, input }) => retryCancellationRefunds(ctx, input.eventId)),
+  getCancellation: adminProcedure
+    .input(z.object({ eventId: z.string() }))
+    .query(({ ctx, input }) => cancellationOverview(ctx.prisma, input.eventId)),
   checkInParticipant: adminProcedure
     .input(z.object({ id: z.string(), checkedIn: z.boolean() }))
     .mutation(async ({ input, ctx }) => {
@@ -121,6 +150,10 @@ export const adminRouter = createTRPCRouter({
       const participant = await ctx.prisma.participant.findUnique({
         where: {
           id: input.participantId
+        },
+        include: {
+          event: { select: { cancelledAt: true } },
+          bus: { select: { cancelledAt: true } }
         }
       });
 
@@ -128,6 +161,14 @@ export const adminRouter = createTRPCRouter({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Participant not found"
+        });
+      }
+
+      // A seat on a cancelled bus is being refunded; it can't move to another bus
+      if (isBusCancelled(participant.bus, participant.event)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: BUS_CANCELLED_MESSAGE
         });
       }
 

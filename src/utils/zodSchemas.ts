@@ -40,6 +40,9 @@ export const eventSignupSchema = z.object({
   participants: participantSchema.array()
 });
 
+/** Why an admin cancels a bus or trip; shown in the emails and on the trip page. Blank means none. */
+export const cancelReasonSchema = z.string().trim().max(190).optional();
+
 export const adminAddParticipantSchema = z.object({
   eventId: z.string(),
   firstName: z.string({ required_error: "Ange förnamn" }).min(1, { message: "Ange förnamn" }),

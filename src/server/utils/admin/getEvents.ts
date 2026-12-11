@@ -1,6 +1,7 @@
 import { prisma } from "~/server/db";
 import { compareBusNames, type AdminBus } from "~/utils/adminTrips";
 import { busesWithBookedSeats } from "../busCapacity";
+import { isBusCancelled } from "../tripCancellation/isCancelled";
 import { paidPassengerQuery } from "../queryConstants/paidPassengerQuery";
 
 
@@ -12,6 +13,8 @@ export const adminEventFormatter = (event: Event) => {
     date: event.date,
     title: event.name,
     active: event.active,
+    cancelled: !!event.cancelledAt,
+    cancelReason: event.cancelReason,
     sport: event.sport,
     passengerCount: event.participants.length,
     buses: event.buses
@@ -20,7 +23,8 @@ export const adminEventFormatter = (event: Event) => {
         name: bus.name,
         seats: bus.seats,
         // Seats taken, including unpaid bookings waiting for their payment
-        passengers: bus._count.passengers
+        passengers: bus._count.passengers,
+        cancelled: isBusCancelled(bus, event)
       }))
       .sort((a, b) => compareBusNames(a.name, b.name))
   }

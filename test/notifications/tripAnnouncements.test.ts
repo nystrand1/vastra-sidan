@@ -239,3 +239,26 @@ describe("announcing trips from the sync", () => {
     expect(captureException).toHaveBeenCalled();
   });
 });
+
+describe("cancelled trips", () => {
+  it("doesn't announce a bus added to a cancelled trip", async () => {
+    await createPushDevice();
+    await sync([awayGame(1)]);
+    await prisma.pushMessage.updateMany({
+      where: { onceKey: "new-trip:1" },
+      data: { createdAt: subHours(new Date(), 2) }
+    });
+    await prisma.vastraEvent.update({ where: { id: "1" }, data: { cancelledAt: new Date() } });
+
+    await sync([
+      awayGame(1, {
+        buses: [
+          { id: "bus-1", busName: "Buss 1" },
+          { id: "bus-1b", busName: "Buss 2" }
+        ]
+      })
+    ]);
+
+    expect((await messages()).filter((m) => m.kind === "EXTRA_BUS")).toEqual([]);
+  });
+});

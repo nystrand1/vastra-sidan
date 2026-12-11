@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { resetEmailLimits } from "~/server/utils/accounts/emailLimits";
 import { resetPushTestLimits } from "~/server/utils/push/testLimits";
 import { settleLoginCodes } from "../helpers/auth";
+import { settleCancellations } from "../helpers/cancellation";
 import { prisma, resetDatabase } from "../helpers/db";
 import { settlePushes } from "../helpers/push";
 import { resetPushService } from "../mocks/pushService";
@@ -39,6 +40,8 @@ beforeEach(async () => {
 afterEach(async () => {
   // Sign-in codes are sent in the background: let them finish inside the test that asked
   await settleLoginCodes();
+  // Refunds after cancelling a bus run in the background: let them finish inside their test
+  await settleCancellations();
   await settlePushes();
   server.resetHandlers();
   // StripeRefund is append-only: the app may add rows, but never change them

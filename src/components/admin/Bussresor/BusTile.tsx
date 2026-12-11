@@ -25,14 +25,21 @@ export const SeatBar = ({
 export const BusTileContent = ({
   bus
 }: {
-  bus: Pick<AdminBus, "name" | "seats" | "passengers">;
+  bus: Pick<AdminBus, "name" | "seats" | "passengers" | "cancelled">;
 }) => {
-  const full = isFull(bus);
-  const percent = bus.seats > 0 ? Math.min(100, (bus.passengers / bus.seats) * 100) : 0;
+  const full = !bus.cancelled && isFull(bus);
+  const percent =
+    bus.cancelled || bus.seats <= 0 ? 0 : Math.min(100, (bus.passengers / bus.seats) * 100);
   return (
     <>
       <span className="block text-xs text-slate-400">{bus.name}</span>
-      <span className={cn("block text-lg font-semibold", full && "text-orange-300")}>
+      <span
+        className={cn(
+          "block text-lg font-semibold",
+          full && "text-orange-300",
+          bus.cancelled && "text-red-400"
+        )}
+      >
         {busLabel(bus)}
       </span>
       <span className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-slate-700">

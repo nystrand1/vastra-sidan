@@ -17,6 +17,8 @@ import {
   sendPayerSummaryEmail
 } from "~/server/utils/email/sendPayerSummaryEmail";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
+import { prisma } from "~/server/db";
+import { refundLateBooking } from "~/server/utils/tripCancellation/refundLateBooking";
 
 const endpointSecret =
   env.STRIPE_WEBHOOK_SECRET ||
@@ -31,13 +33,27 @@ const handleStripeEvent = async (event: Stripe.Event) => {
         break;
       }
       const { participants, members, membership } = payment;
+      const isEvent = event.data.object.metadata.type === "EVENT";
+      // Seats on a bus that was cancelled while this payment was being processed are refunded
+      const refunded = isEvent
+        ? await refundLateBooking(prisma, participants)
+        : new Set<string>();
+      const booked = {
+        ...payment,
+        participants: participants.filter((p) => !refunded.has(p.id)),
+        amount:
+          payment.amount -
+          participants
+            .filter((p) => refunded.has(p.id))
+            .reduce((sum, p) => sum + Math.round((p.payAmount ?? 0) * 100), 0)
+      };
       const emails =
         event.data.object.metadata.type === "MEMBERSHIP" && membership
           ? members.map((m) => sendMemberConfirmationEmail(m, membership))
-          : event.data.object.metadata.type === "EVENT"
+          : isEvent
             ? [
-                ...participants.map((p) => sendEventConfirmationEmail(p)),
-                ...(payerNeedsSummary(payment) ? [sendPayerSummaryEmail(payment)] : [])
+                ...booked.participants.map((p) => sendEventConfirmationEmail(p)),
+                ...(payerNeedsSummary(booked) ? [sendPayerSummaryEmail(booked)] : [])
               ]
             : [];
       // Emails are best effort: the payment is already saved, so failing the webhook would

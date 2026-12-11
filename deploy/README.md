@@ -719,3 +719,21 @@ should move to the repo the same way.
    typed code, book and pay a trip including 3-D Secure, and navigate without a back button.
 6. **Launch.** Set `NEXT_PUBLIC_ENABLE_NOTIFICATIONS=true` in the GitHub environment and re-run
    "Deploy to EC2" (a rebuild; the flag is inlined at build time).
+
+## Cancel bus rollout
+
+"Ställ in bussen" and "Ställ in resa" on the admin trip page. The cancellation lives only in this
+app's database (`cancelledAt`, `cancelReason` on `VastraEvent` and `Bus`), which the WordPress sync
+never writes, so nothing changes in WordPress.
+
+1. **Database, before the deploy.** Push the schema to staging, then production, through the tunnel
+   in "Reaching MySQL from your machine":
+   ```bash
+   DATABASE_URL='mysql://vss:…@127.0.0.1:3307/vss_prod' pnpm prisma db push
+   ```
+   It must only add the columns `cancelledAt` and `cancelReason` to `VastraEvent` and `Bus`, and
+   `TRIP_CANCELLED` to the `PushMessage.kind` enum, and say nothing about dropping or changing
+   anything else; if it does, stop. The running code ignores the new columns, so this is safe
+   before the deploy. The new code reads them on every trip page, so it must come first.
+2. **Deploy**, then on staging cancel a test bus with a test booking and check the refund in the
+   Stripe test dashboard, the email and the "Återbetalningar" card.

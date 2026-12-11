@@ -40,6 +40,8 @@ export const ParticipantInfo = ({
     youth,
     transferred,
     transferDisabled,
+    busCancelled,
+    cancelReason,
     onChanged,
     showDetails = true
   }: Participant ) => {
@@ -122,7 +124,14 @@ export const ParticipantInfo = ({
         <p>Övrigt: {note}</p>
       )}
       <div className="space-y-6">
-        {!hasCancelled && !refundPending && (
+        {busCancelled && (
+          // An admin cancelled the bus or trip and refunds everyone; nothing is left to change
+          <div className="rounded-md border p-2 text-center">
+            <p>Inställd. Du får tillbaka hela beloppet.</p>
+            {cancelReason && <p>{cancelReason}</p>}
+          </div>
+        )}
+        {!busCancelled && !hasCancelled && !refundPending && (
           <>
             <div className="space-y-2 pt-2">
               <SelectField
@@ -157,13 +166,13 @@ export const ParticipantInfo = ({
             </div>
           </>
         )}
-        {hasCancelled && cancellationDate && (
+        {!busCancelled && hasCancelled && cancellationDate && (
           <p className="rounded-md border p-2 text-center">{`Avbokad! (${cancellationDate})`}</p>
         )}
-        {refundPending && (
+        {!busCancelled && refundPending && (
           <p className="rounded-md border p-2 text-center">Avbokad, återbetalningen behandlas</p>
         )}
-        {transferDisabled && !hasCancelled && !refundPending && (
+        {!busCancelled && transferDisabled && !hasCancelled && !refundPending && (
           <p>
             {refundable && !transferred
               ? "Du kan inte avboka eller överlåta platsen inom 36h från avgång"

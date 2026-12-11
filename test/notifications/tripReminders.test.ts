@@ -191,3 +191,35 @@ describe("authorisation", () => {
     });
   });
 });
+
+describe("cancelled trips and buses", () => {
+  it("sends no few-seats warning or reminder for a cancelled trip", async () => {
+    at(DAYTIME);
+    await createPushDevice();
+    const event = await createEvent({
+      departure: addHours(DAYTIME, 40),
+      buses: [{ name: "Buss 1", seats: 20 }]
+    });
+    await fillSeats(event.id, event.buses[0]!.id, 10);
+    await prisma.vastraEvent.update({ where: { id: event.id }, data: { cancelledAt: DAYTIME } });
+
+    expect(await run()).toEqual({ fewSeats: 0, cancelReminders: 0 });
+  });
+
+  it("doesn't count a cancelled bus's seats as free", async () => {
+    at(DAYTIME);
+    await createPushDevice();
+    const event = await createEvent({
+      departure: addHours(DAYTIME, 100),
+      buses: [
+        { name: "Buss 1", seats: 50 },
+        { name: "Buss 2", seats: 20 }
+      ]
+    });
+    await fillSeats(event.id, event.buses[1]!.id, 10);
+    await prisma.bus.update({ where: { id: event.buses[0]!.id }, data: { cancelledAt: DAYTIME } });
+
+    expect(await run()).toEqual({ fewSeats: 1, cancelReminders: 0 });
+    expect(await messages("FEW_SEATS")).toMatchObject([{ body: "Bara 10 platser kvar!" }]);
+  });
+});

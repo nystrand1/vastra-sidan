@@ -49,6 +49,22 @@ export const cancelReminderCopy = (event: TripEvent): Copy => ({
   )}.`
 });
 
+/** "Ställ in bussen" (with the bus's name) or "Ställ in resa" (`busName` null). */
+export const tripCancelledCopy = (
+  event: TripEvent,
+  busName: string | null,
+  reason: string | null
+): Copy => {
+  const refund = "Alla som har betalat får tillbaka hela beloppet.";
+  const why = reason?.trim().replace(/[.!]+$/, "");
+  return {
+    title: busName
+      ? `${busName} till ${event.name} är inställd`
+      : `Resan till ${event.name} är inställd`,
+    body: why ? `${why}. ${refund}` : refund
+  };
+};
+
 export const newsCopy = (post: { title: string; text: string }): Copy => ({
   title: `Nyhet: ${plainText(post.title)}`,
   body: excerpt(post.text)

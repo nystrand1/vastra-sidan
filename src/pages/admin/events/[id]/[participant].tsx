@@ -35,7 +35,8 @@ export const AdminParticipantPage = () => {
     id: bus.id,
     name: bus.name,
     seats: bus.seats,
-    passengers: bus._count.passengers
+    passengers: bus._count.passengers,
+    cancelled: bus.cancelled
   }));
 
   const meta = [

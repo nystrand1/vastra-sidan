@@ -403,3 +403,63 @@ describe("Mina bussresor", () => {
     }
   });
 });
+
+describe("a cancelled bus in Mina bussresor", () => {
+  it("shows the seat as cancelled, with the reason, and can't be changed", async () => {
+    const event = await createEvent();
+    const busId = event.buses[0]!.id;
+    await bookAndPay(event.id, [participantInput(busId, { email: "a@x.se" })]);
+    await prisma.bus.update({
+      where: { id: busId },
+      data: { cancelledAt: new Date(), cancelReason: "För få anmälda" }
+    });
+
+    const { upcoming } = await trips("a@x.se");
+
+    expect(upcoming[0]!.seats).toEqual([
+      expect.objectContaining({
+        busCancelled: true,
+        cancelReason: "För få anmälda",
+        cancellationDisabled: true,
+        transferDisabled: true
+      })
+    ]);
+  });
+
+  it("shows a seat on a cancelled trip as cancelled", async () => {
+    const event = await createEvent();
+    await bookAndPay(event.id, [participantInput(event.buses[0]!.id, { email: "a@x.se" })]);
+    await prisma.vastraEvent.update({
+      where: { id: event.id },
+      data: { cancelledAt: new Date(), cancelReason: "Matchen är flyttad" }
+    });
+
+    const { upcoming } = await trips("a@x.se");
+
+    expect(upcoming[0]!.seats[0]).toMatchObject({
+      busCancelled: true,
+      cancelReason: "Matchen är flyttad"
+    });
+  });
+});
+
+describe("a traveller who cancelled before the bus was cancelled", () => {
+  it("still sees their own cancellation, not a full refund", async () => {
+    const event = await createEvent();
+    const busId = event.buses[0]!.id;
+    const { paymentIntent, participants } = await bookAndPay(event.id, [
+      participantInput(busId, { email: "a@x.se" })
+    ]);
+    await fakeStripe.settleCharge(paymentIntent.id, { fee: 1500 });
+    await publicCaller().eventPayment.cancelBooking({ token: participants[0]!.cancellationToken! });
+
+    await adminCaller().admin.cancelBus({ busId });
+
+    const { upcoming } = await trips("a@x.se");
+    expect(upcoming[0]!.seats[0]).toMatchObject({
+      busCancelled: false,
+      cancelReason: null,
+      refundPending: true
+    });
+  });
+});

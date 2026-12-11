@@ -1,7 +1,7 @@
 import { featureFlags } from "~/utils/featureFlags";
 import { getMemberCount } from "../member/getMemberCount";
 import { prisma } from "~/server/db";
-import { busesWithBookedSeats } from "~/server/utils/busCapacity";
+import { busesWithBookedSeats, tripSeatSummary } from "~/server/utils/busCapacity";
 import { isToday, subHours } from "date-fns";
 import { apolloClient } from "../apolloClient";
 import { GetNewsDocument } from "~/types/wordpresstypes/graphql";
@@ -17,7 +17,9 @@ export const getStartPage = async () => {
           date: {
             gte: subHours(new Date(), 0.5) // Show event for an additional 30 minutes
           },
-          active: true
+          active: true,
+          // The start page only advertises trips that can be booked; /bortaresor says "Inställd"
+          cancelledAt: null
         },
         orderBy: {
           date: "asc"
@@ -117,11 +119,7 @@ export const getStartPage = async () => {
     upcomingEvents:
       upcomingEvents?.map((event) => ({
         ...event,
-        maxSeats: event.buses.reduce((acc, bus) => acc + bus.seats, 0),
-        bookedSeats: event.buses.reduce(
-          (acc, bus) => acc + bus._count.passengers,
-          0
-        )
+        ...tripSeatSummary(event)
       })) ?? []
   };
 };

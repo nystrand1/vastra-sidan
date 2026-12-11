@@ -3,7 +3,8 @@ import { captureMessage } from "@sentry/nextjs";
 import type Stripe from "stripe";
 import { prisma } from "~/server/db";
 import { stripe } from "~/server/stripe";
-import { refundStatuses } from "~/server/utils/refunds";
+import { getParticipantCost } from "~/server/utils/event";
+import { participantRefundState, refundStatuses } from "~/server/utils/refunds";
 import { attachMembershipToMembers } from "./attachMembershipToMembers";
 
 /**
@@ -253,12 +254,73 @@ const recordRefundOutcome = async (
 };
 
 /** A refund made from the Stripe dashboard, which we have no record of. */
+/**
+ * A dashboard refund that completes a trip payment's refund is for every seat on it still booked:
+ * it's split over them (by price, the last seat taking the rest) and frees their seats, so a
+ * cancelled bus doesn't refund them again. Only partial refunds are left for a person to sort out.
+ *
+ * @returns false if the refund can't be tied to seats.
+ */
+const recordTripDashboardRefund = async (
+  tx: Prisma.TransactionClient,
+  refund: Stripe.Refund,
+  paymentId: string,
+  chargeFullyRefunded: boolean
+) => {
+  const seats = (
+    await tx.participant.findMany({
+      where: { stripePayments: { some: { id: paymentId } } },
+      include: { event: true, stripeRefunds: { select: { stripeRefundId: true, status: true } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+    })
+  ).filter((seat) => {
+    const state = participantRefundState(seat.stripeRefunds);
+    return !state.refunded && !state.pending;
+  });
+  if (seats.length === 0) {
+    return false;
+  }
+  if (!chargeFullyRefunded) {
+    captureMessage(`Stripe refund ${refund.id} covers part of a trip payment: no seat was released`, {
+      level: "warning",
+      extra: { paymentId, amount: refund.amount }
+    });
+    return false;
+  }
+
+  let left = refund.amount;
+  for (const [index, seat] of seats.entries()) {
+    // payAmount is in SEK (older bookings may lack it); refunds are in öre
+    const price = (seat.payAmount ?? getParticipantCost(seat, seat.event)) * 100;
+    const amount = index === seats.length - 1 ? left : Math.min(price, left);
+    left -= amount;
+    await tx.stripeRefund.create({
+      data: {
+        status: StripeRefundStatus.REFUNDED,
+        amount,
+        stripeRefundId: refund.id,
+        originalPaymentId: paymentId,
+        participantId: seat.id
+      }
+    });
+  }
+  await tx.participant.updateMany({
+    where: { id: { in: seats.map((seat) => seat.id) }, cancellationDate: null },
+    data: { cancellationDate: new Date() }
+  });
+  return true;
+};
+
 const recordDashboardRefund = async (
   tx: Prisma.TransactionClient,
   refund: Stripe.Refund,
   paymentId: string,
-  membershipId: string | undefined
+  membershipId: string | undefined,
+  chargeFullyRefunded: boolean
 ) => {
+  if (!membershipId && (await recordTripDashboardRefund(tx, refund, paymentId, chargeFullyRefunded))) {
+    return;
+  }
   const membersRelatedToRefund = membershipId
     ? await tx.member.findMany({
         where: {
@@ -353,7 +415,13 @@ export const handleRefund = async (event: Stripe.ChargeRefundedEvent) => {
         continue;
       }
       unrecordedAmount -= refund.amount;
-      await recordDashboardRefund(tx, refund, payment.id, charge.metadata.membershipId);
+      await recordDashboardRefund(
+        tx,
+        refund,
+        payment.id,
+        charge.metadata.membershipId,
+        charge.amount_refunded >= charge.amount
+      );
     }
   });
   return payment.participants.map((p) => p.eventId);

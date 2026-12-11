@@ -22,7 +22,9 @@ const mockEvent: VastraEvent = {
   refundable: true,
   siriusMatchId: null,
   sport: null,
-  matchLinkedManually: false
+  matchLinkedManually: false,
+  cancelledAt: null,
+  cancelReason: null
 };
 
 const mockTransfer: ParticipantTransfer = {

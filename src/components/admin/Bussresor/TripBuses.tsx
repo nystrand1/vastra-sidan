@@ -7,11 +7,14 @@ export const TripBuses = ({
   buses,
   selectedBus,
   onSelectBus,
+  selectedBusAction,
   children
 }: {
   buses: AdminBus[];
   selectedBus: string | null;
   onSelectBus: (name: string | null) => void;
+  /** Shown under the tiles while a bus is selected: the tiles themselves are filter toggles */
+  selectedBusAction?: ReactNode;
   children?: ReactNode;
 }) => {
   const { taken, seats, full } = seatTotals(buses);
@@ -49,6 +52,7 @@ export const TripBuses = ({
           );
         })}
       </ul>
+      {selectedBusAction}
       <p className="text-sm text-slate-400">
         Klicka på en buss för att bara visa dess passagerare.
       </p>

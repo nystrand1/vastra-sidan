@@ -35,8 +35,8 @@ export const sendTripNotifications = async (
   if (isQuietHours(now)) return sent;
 
   const events = await prisma.vastraEvent.findMany({
-    where: { active: true, date: { gt: now } },
-    include: busesWithBookedSeats()
+    where: { active: true, cancelledAt: null, date: { gt: now } },
+    include: { buses: { ...busesWithBookedSeats().buses, where: { cancelledAt: null } } }
   });
 
   for (const event of events) {

@@ -1,7 +1,6 @@
 import {
   Prisma,
   StripePaymentStatus,
-  StripeRefundStatus,
   type VastraEvent
 } from "~/generated/prisma/client";
 import { captureException, captureMessage } from "@sentry/nextjs";
@@ -17,15 +16,22 @@ import {
 } from "~/server/utils/busCapacity";
 import { sendBookingTransferredEmail } from "~/server/utils/email/sendBookingTransferredEmail";
 import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfirmationEmail";
-import { isEventCancelable } from "~/server/utils/event";
+import { getParticipantCost, isEventCancelable } from "~/server/utils/event";
 import { checkRefundStatus } from "~/server/utils/payment";
+import {
+  BUS_CANCELLED_MESSAGE,
+  busCancelledAt,
+  isBusCancelled,
+  wasBookedWhenCancelled
+} from "~/server/utils/tripCancellation/isCancelled";
+import { refundSeat } from "~/server/utils/tripCancellation/refundSeat";
 import { participantRefundState } from "~/server/utils/refunds";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { transferBooking } from "~/server/utils/transferBooking";
 import { isPayer } from "~/server/utils/accounts/bookingAccess";
 import { normaliseEmail } from "~/utils/email";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
-import { createPaymentIntent, createRefundIntent } from "~/utils/stripeHelpers";
+import { createPaymentIntent } from "~/utils/stripeHelpers";
 import { isTrainEvent } from "~/utils/transport";
 import { participantSchema, transferBookingSchema } from "~/utils/zodSchemas";
 
@@ -48,6 +54,7 @@ export type ParticipantWithParticipants = Prisma.ParticipantGetPayload<{
         participants: {
           include: {
             event: true;
+            bus: { select: { cancelledAt: true; cancelReason: true } };
             stripeRefunds: true;
             cancellationDate: true;
             transfers: { select: { id: true } };
@@ -58,20 +65,6 @@ export type ParticipantWithParticipants = Prisma.ParticipantGetPayload<{
   };
 }>;
 
-const getParticipantCost = (
-  participant: Pick<ParticipantInput, "youth" | "member">,
-  event: VastraEvent
-) => {
-  if (participant.youth && participant.member) {
-    return event.youthMemberPrice;
-  } else if (participant.youth && !participant.member) {
-    return event.youthPrice;
-  } else if (!participant.youth && participant.member) {
-    return event.memberPrice;
-  } else {
-    return event.defaultPrice;
-  }
-};
 /**
  * Calculates the total cost
  * @param participants
@@ -91,7 +84,12 @@ const calculateCost = (
 export const participantFormatter = (
   participant: ParticipantWithParticipants["stripePayments"][number]["participants"][number]
 ) => {
-  const isCancelable = isEventCancelable(participant.event.date);
+  // An admin cancelled the bus or the whole trip while the seat was booked: it's refunded in full.
+  // A seat the traveller had cancelled before keeps showing their own cancellation.
+  const cancelledAt = busCancelledAt(participant.bus, participant.event);
+  const busCancelled = !!cancelledAt && wasBookedWhenCancelled(participant, cancelledAt);
+  const isCancelable =
+    isEventCancelable(participant.event.date) && !isBusCancelled(participant.bus, participant.event);
   const refundState = participantRefundState(participant.stripeRefunds);
   const hasCancelled = refundState.refunded;
   // Cancelled, but Stripe hasn't confirmed the refund yet
@@ -118,7 +116,11 @@ export const participantFormatter = (
     // Handed over from the original booking; can't be cancelled through the site
     transferred: participant.transfers.length > 0,
     // Transfers close 36 hours before departure, at the same time as cancellations
-    transferDisabled: !isCancelable
+    transferDisabled: !isCancelable,
+    busCancelled,
+    cancelReason: busCancelled
+      ? (participant.bus?.cancelReason ?? participant.event.cancelReason)
+      : null
   };
   return res;
 };
@@ -126,6 +128,7 @@ export const participantFormatter = (
 /** What a participant row needs to be shown with `participantFormatter`. */
 export const formattedParticipantInclude = {
   event: true,
+  bus: { select: { cancelledAt: true, cancelReason: true } },
   stripeRefunds: true,
   transfers: { select: { id: true } }
 } satisfies Prisma.ParticipantInclude;
@@ -217,6 +220,13 @@ export const eventPaymentRouter = createTRPCRouter({
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Bus not found"
+          });
+        }
+
+        if (buses.some((bus) => bus.cancelled)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: BUS_CANCELLED_MESSAGE
           });
         }
 
@@ -361,6 +371,7 @@ export const eventPaymentRouter = createTRPCRouter({
         },
         include: {
           event: true,
+          bus: { select: { cancelledAt: true } },
           transfers: { select: { id: true } },
           stripeRefunds: {
             select: {
@@ -385,6 +396,14 @@ export const eventPaymentRouter = createTRPCRouter({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Participant not found"
+        });
+      }
+
+      // Cancelling the bus refunds everyone on it in full
+      if (isBusCancelled(participant.bus, participant.event)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `${BUS_CANCELLED_MESSAGE}. Du får tillbaka hela beloppet.`
         });
       }
 
@@ -465,81 +484,24 @@ export const eventPaymentRouter = createTRPCRouter({
         });
       }
 
-      if (isFree) {
-        await ctx.prisma.$transaction([
-          ctx.prisma.stripeRefund.create({
-            data: {
-              stripeRefundId: `no-refund-${participant.id}`,
-              amount: 0,
-              status: StripeRefundStatus.REFUNDED,
-              participantId: participant.id,
-              originalPaymentId: stripePayment.id
-            }
-          }),
-          ctx.prisma.participant.update({
-            where: {
-              id: participant.id
-            },
-            data: {
-              cancellationDate: new Date()
-            }
-          })
-        ]);
-        return stripePayment.id;
-      }
-
-      // One key per attempt: cancelling twice at once (e.g. a double-click) gets the same
-      // refund from Stripe, while a retry after a failed refund gets a new one.
-      const attempt = refundState.failedAttempts;
-      let stripeRefund;
-      try {
-        stripeRefund = await createRefundIntent({
-          paymentIntentId: stripePayment.stripePaymentId,
-          amount: participantPayAmount,
-          idempotencyKey: `cancel-${participant.id}-${attempt}`,
-          metadata: {
-            participantId: participant.id
-          }
-        });
-      } catch (err) {
-        console.error("Error creating refund request");
-        console.error(err);
-        const errorType = (err as { type?: string }).type;
-        if (errorType === "StripeIdempotencyError") {
-          // The same cancellation is being made right now
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Avbokningen behandlas redan"
-          });
-        }
-        captureException(err);
-        // If Stripe couldn't be reached, the refund may still have been created: a retry with
-        // the same key gets it. Otherwise Stripe refused it, and a retry needs a new key.
-        if (errorType !== "StripeConnectionError") {
-          await ctx.prisma.stripeRefund.create({
-            data: {
-              stripeRefundId: `refused-${participant.id}-${attempt}`,
-              amount: participantPayAmount,
-              status: StripeRefundStatus.ERROR,
-              errorMessage: (err as Error).message,
-              participantId: participant.id,
-              originalPaymentId: stripePayment.id
-            }
-          });
-        }
-        throw err;
-      }
-
-      // The webhook may already have recorded the outcome; this row is still added (append-only)
-      await ctx.prisma.stripeRefund.create({
-        data: {
-          stripeRefundId: stripeRefund.id,
-          amount: participantPayAmount,
-          status: StripeRefundStatus.CREATED,
-          participantId: participant.id,
-          originalPaymentId: stripePayment.id
-        }
+      const outcome = await refundSeat(ctx.prisma, {
+        participantId: participant.id,
+        payment: stripePayment,
+        amount: isFree ? 0 : participantPayAmount,
+        attempt: refundState.failedAttempts
       });
+      if (outcome.status === "in-progress") {
+        // The same cancellation is being made right now
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Avbokningen behandlas redan"
+        });
+      }
+      if (outcome.status === "refused" || outcome.status === "unreachable") {
+        console.error("Error creating refund request");
+        console.error(outcome.error);
+        throw outcome.error;
+      }
 
       return stripePayment.id;
     }),
@@ -563,10 +525,14 @@ export const eventPaymentRouter = createTRPCRouter({
         isTrain: isTrainEvent(participant.event),
         departureTime: formatSwedishTime(participant.event.date, "HH:mm"),
         refundable: participant.event.refundable,
-        buses: participant.event.buses.map((bus) => ({
-          ...bus,
-          availableSeats: bus.seats - bus._count.passengers
-        }))
+        buses: participant.event.buses.map((bus) => {
+          const cancelled = isBusCancelled(bus, participant.event);
+          return {
+            ...bus,
+            cancelled,
+            availableSeats: cancelled ? 0 : bus.seats - bus._count.passengers
+          };
+        })
       });
 
       // Prisma reads the related rows (transfers, the payment's travellers and their tokens) in
@@ -651,6 +617,10 @@ export const eventPaymentRouter = createTRPCRouter({
       const participant = await ctx.prisma.participant.findFirst({
         where: {
           cancellationToken: input.token
+        },
+        include: {
+          event: { select: { cancelledAt: true } },
+          bus: { select: { cancelledAt: true } }
         }
       });
 
@@ -658,6 +628,14 @@ export const eventPaymentRouter = createTRPCRouter({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Participant not found"
+        });
+      }
+
+      // A seat on a cancelled bus is being refunded; it can't move to another bus
+      if (isBusCancelled(participant.bus, participant.event)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: BUS_CANCELLED_MESSAGE
         });
       }
 
