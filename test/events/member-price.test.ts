@@ -17,7 +17,7 @@ type ParticipantInput = z.infer<typeof participantSchema>;
 
 /** Books unpaid and returns what the booking priced, passenger by passenger in booking order. */
 const priced = async (eventId: string, participants: ParticipantInput[]) => {
-  const { clientSecret, total } = await publicCaller().eventPayment.requestStripePayment({
+  const { clientSecret, total } = await publicCaller().eventPayment.requestTripPayment({
     eventId,
     participants
   });
@@ -147,6 +147,19 @@ describe("member price", () => {
     await book(tripB.id, [participantInput(tripB.buses[0]!.id, { email: member.email })]);
 
     expect(await payAmountOf(tripB.id, member.email)).toBe(300);
+  });
+
+  it("keeps the old booking call working for a form loaded before the release", async () => {
+    const event = await createEvent();
+    const member = await createCurrentMember();
+
+    const clientSecret = await publicCaller().eventPayment.requestStripePayment({
+      eventId: event.id,
+      participants: [participantInput(event.buses[0]!.id, { email: member.email })]
+    });
+
+    expect(typeof clientSecret).toBe("string");
+    expect(fakeStripe.paymentIntentByClientSecret(clientSecret).amount).toBe(30000);
   });
 
   it("lets an admin tick Medlem by hand", async () => {

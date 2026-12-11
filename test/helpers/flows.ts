@@ -20,7 +20,7 @@ export const bookAndPay = async (
   eventId: string,
   participants: z.infer<typeof participantSchema>[]
 ) => {
-  const { clientSecret } = await publicCaller().eventPayment.requestStripePayment({
+  const { clientSecret } = await publicCaller().eventPayment.requestTripPayment({
     eventId,
     participants
   });
@@ -44,7 +44,7 @@ export const availableSeats = async (eventId: string, busId: string) => {
 
 /** Public event booking that hasn't been paid yet. Returns its PaymentIntent. */
 export const book = async (eventId: string, participants: z.infer<typeof participantSchema>[]) => {
-  const { clientSecret } = await publicCaller().eventPayment.requestStripePayment({
+  const { clientSecret } = await publicCaller().eventPayment.requestTripPayment({
     eventId,
     participants
   });

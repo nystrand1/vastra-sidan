@@ -91,7 +91,7 @@ describe("Mina bussresor", () => {
   it("lists seats I paid for when I wasn't travelling", async () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
-    const { clientSecret } = await userCaller({ email: "konto@test.se" }).eventPayment.requestStripePayment({
+    const { clientSecret } = await userCaller({ email: "konto@test.se" }).eventPayment.requestTripPayment({
       eventId: event.id,
       participants: [participantInput(busId), participantInput(busId)]
     });

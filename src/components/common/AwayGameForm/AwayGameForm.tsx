@@ -33,7 +33,7 @@ export const AwayGameForm = () => {
   const { query } = useRouter();
   const { id } = query as { id: string };
   const { data: awayGame, isLoading } = api.public.getAwayGame.useQuery({ id: id });
-  const { mutateAsync: createPaymentIntent, data: payment } = api.eventPayment.requestStripePayment.useMutation();
+  const { mutateAsync: createPaymentIntent, data: payment } = api.eventPayment.requestTripPayment.useMutation();
   const { mutate: releasePendingBooking } = api.eventPayment.releasePendingBooking.useMutation();
 
   const firstAvailableBus = awayGame?.buses.find((bus) => bus.availableSeats > 0);

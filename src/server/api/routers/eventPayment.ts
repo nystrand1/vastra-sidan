@@ -7,7 +7,7 @@ import {
 import { captureException, captureMessage } from "@sentry/nextjs";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createTRPCRouter, publicProcedure } from "~/server/api/trpc";
+import { type createTRPCContext, createTRPCRouter, publicProcedure } from "~/server/api/trpc";
 import {
   busesWithBookedSeats,
   cancelPendingPayment,
@@ -165,6 +165,160 @@ const succeededPayment = (participant: BookingParticipant) => {
 const groupParticipants = (participant: BookingParticipant) =>
   succeededPayment(participant).participants.filter((p) => p.transfers.length === 0);
 
+const tripBookingInput = z.object({
+  participants: participantSchema.array().min(1),
+  eventId: z.string()
+});
+
+/**
+ * Holds the seats, prices each traveller (member price from their membership, never from the
+ * form) and creates the Stripe payment. Returns its client secret and the total in kronor.
+ */
+const bookTrip = async (
+  ctx: Awaited<ReturnType<typeof createTRPCContext>>,
+  input: z.infer<typeof tripBookingInput>
+) => {
+  await releaseExpiredSeatHolds(ctx.prisma, ctx.stripe, input.eventId);
+
+  const event = await ctx.prisma.vastraEvent.findFirst({
+    where: {
+      id: input.eventId
+    }
+  });
+
+  if (!event) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Event not found"
+    });
+  }
+
+  // Check the seats and hold them in one go, so two bookings can't both
+  // take the last seat. The participants hold their seats from here on.
+  const participants = await ctx.prisma.$transaction(async (tx) => {
+    const buses = await lockBusesWithFreeSeats(
+      tx,
+      event.id,
+      input.participants.map((p) => p.busId)
+    );
+
+    const eventBusIds = new Set(buses.map((bus) => bus.id));
+    if (input.participants.some((p) => !eventBusIds.has(p.busId))) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Bus not found"
+      });
+    }
+
+    const someBusIsFull = buses.some((bus) => {
+      const participantsOnBus = input.participants.filter(
+        (p) => p.busId === bus.id
+      );
+      return bus.availableSeats < participantsOnBus.length;
+    });
+
+    if (someBusIsFull) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "BUS_FULL"
+      });
+    }
+
+    // Member price comes from the membership, never from the form
+    const memberFlags = await memberPriceFlags(
+      tx,
+      event.id,
+      input.participants.map((p) => p.email)
+    );
+
+    const created = [];
+    for (const [index, {
+      consent: _consent,
+      firstName,
+      lastName,
+      ...participant
+    }] of input.participants.entries()) {
+      const member = memberFlags[index] ?? false;
+      created.push(
+        await tx.participant.create({
+          data: {
+            ...participant,
+            member,
+            name: `${firstName} ${lastName}`,
+            userEmail: participant.email,
+            payAmount: getParticipantCost({ member, youth: participant.youth }, event),
+            eventId: event.id
+          }
+        })
+      );
+    }
+    return created;
+  });
+
+  // In öre, as Stripe wants it
+  const cost = participants.reduce((sum, p) => sum + (p.payAmount ?? 0), 0) * 100;
+
+  try {
+    const payee = participants[0];
+
+    if (!payee) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "No payee found"
+      });
+    }
+
+    const description =
+      `${event.name}. ${input.participants.length} resenärer`
+        .slice(0, 50)
+        .replaceAll("/", "-");
+    const stripeRes = await createPaymentIntent({
+      amount: cost,
+      description,
+      payee,
+      metadata: {
+        type: "EVENT"
+      }
+    });
+
+    // Create payment request in our database
+    await ctx.prisma.stripePayment.create({
+      data: {
+        stripePaymentId: stripeRes.id,
+        amount: cost,
+        status: StripePaymentStatus.CREATED,
+        // A signed-in buyer pays for the whole booking, otherwise the first traveller does
+        payerEmail: normaliseEmail(ctx.session?.user.email ?? payee.email),
+        participants: {
+          connect: participants.map((p) => ({ id: p.id }))
+        }
+      }
+    });
+    return { clientSecret: stripeRes.client_secret, total: cost / 100 };
+  } catch (err) {
+    console.error("Error creating payment request");
+    const error = err as { response: { data: any } };
+    console.error(error);
+    console.error(error?.response?.data);
+    captureMessage("Error creating payment request");
+    captureException(err);
+    // Give the seats back
+    await ctx.prisma.participant.deleteMany({
+      where: {
+        id: {
+          in: participants.map((p) => p.id)
+        },
+        stripePayments: {
+          none: {}
+        }
+      }
+    });
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR"
+    });
+  }
+};
+
 export const eventPaymentRouter = createTRPCRouter({
   /**
    * Whether an email has a current membership, for the booking form. Limited per IP address so
@@ -180,154 +334,18 @@ export const eventPaymentRouter = createTRPCRouter({
       }
       return getMembershipStatus(ctx.prisma, input.email);
     }),
+  /** Books the trip and returns the payment's client secret and the total in kronor. */
+  requestTripPayment: publicProcedure
+    .input(tripBookingInput)
+    .mutation(({ input, ctx }) => bookTrip(ctx, input)),
+  /**
+   * The same booking, answering only the client secret: what the form did before member price
+   * came from the membership. Kept so a page loaded before that release can still pay; remove it
+   * once those pages are gone.
+   */
   requestStripePayment: publicProcedure
-    .input(
-      z.object({
-        participants: participantSchema.array().min(1),
-        eventId: z.string()
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      await releaseExpiredSeatHolds(ctx.prisma, ctx.stripe, input.eventId);
-
-      const event = await ctx.prisma.vastraEvent.findFirst({
-        where: {
-          id: input.eventId
-        }
-      });
-
-      if (!event) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Event not found"
-        });
-      }
-
-      // Check the seats and hold them in one go, so two bookings can't both
-      // take the last seat. The participants hold their seats from here on.
-      const participants = await ctx.prisma.$transaction(async (tx) => {
-        const buses = await lockBusesWithFreeSeats(
-          tx,
-          event.id,
-          input.participants.map((p) => p.busId)
-        );
-
-        const eventBusIds = new Set(buses.map((bus) => bus.id));
-        if (input.participants.some((p) => !eventBusIds.has(p.busId))) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Bus not found"
-          });
-        }
-
-        const someBusIsFull = buses.some((bus) => {
-          const participantsOnBus = input.participants.filter(
-            (p) => p.busId === bus.id
-          );
-          return bus.availableSeats < participantsOnBus.length;
-        });
-
-        if (someBusIsFull) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "BUS_FULL"
-          });
-        }
-
-        // Member price comes from the membership, never from the form
-        const memberFlags = await memberPriceFlags(
-          tx,
-          event.id,
-          input.participants.map((p) => p.email)
-        );
-
-        const created = [];
-        for (const [index, {
-          consent: _consent,
-          firstName,
-          lastName,
-          ...participant
-        }] of input.participants.entries()) {
-          const member = memberFlags[index] ?? false;
-          created.push(
-            await tx.participant.create({
-              data: {
-                ...participant,
-                member,
-                name: `${firstName} ${lastName}`,
-                userEmail: participant.email,
-                payAmount: getParticipantCost({ member, youth: participant.youth }, event),
-                eventId: event.id
-              }
-            })
-          );
-        }
-        return created;
-      });
-
-      // In öre, as Stripe wants it
-      const cost = participants.reduce((sum, p) => sum + (p.payAmount ?? 0), 0) * 100;
-
-      try {
-        const payee = participants[0];
-
-        if (!payee) {
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "No payee found"
-          });
-        }
-
-        const description =
-          `${event.name}. ${input.participants.length} resenärer`
-            .slice(0, 50)
-            .replaceAll("/", "-");
-        const stripeRes = await createPaymentIntent({
-          amount: cost,
-          description,
-          payee,
-          metadata: {
-            type: "EVENT"
-          }
-        });
-
-        // Create payment request in our database
-        await ctx.prisma.stripePayment.create({
-          data: {
-            stripePaymentId: stripeRes.id,
-            amount: cost,
-            status: StripePaymentStatus.CREATED,
-            // A signed-in buyer pays for the whole booking, otherwise the first traveller does
-            payerEmail: normaliseEmail(ctx.session?.user.email ?? payee.email),
-            participants: {
-              connect: participants.map((p) => ({ id: p.id }))
-            }
-          }
-        });
-        return { clientSecret: stripeRes.client_secret, total: cost / 100 };
-      } catch (err) {
-        console.error("Error creating payment request");
-        const error = err as { response: { data: any } };
-        console.error(error);
-        console.error(error?.response?.data);
-        captureMessage("Error creating payment request");
-        captureException(err);
-        // Give the seats back
-        await ctx.prisma.participant.deleteMany({
-          where: {
-            id: {
-              in: participants.map((p) => p.id)
-            },
-            stripePayments: {
-              none: {}
-            }
-          }
-        });
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR"
-        });
-      }
-    }),
+    .input(tripBookingInput)
+    .mutation(async ({ input, ctx }) => (await bookTrip(ctx, input)).clientSecret),
   releasePendingBooking: publicProcedure
     .input(z.object({ clientSecret: z.string() }))
     .mutation(async ({ input, ctx }) => {
