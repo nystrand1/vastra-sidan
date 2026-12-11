@@ -1,7 +1,6 @@
 import {
   Prisma,
   StripePaymentStatus,
-  StripeRefundStatus,
   type VastraEvent
 } from "~/generated/prisma/client";
 import { captureException, captureMessage } from "@sentry/nextjs";
@@ -17,19 +16,20 @@ import {
 } from "~/server/utils/busCapacity";
 import { sendBookingTransferredEmail } from "~/server/utils/email/sendBookingTransferredEmail";
 import { sendEventConfirmationEmail } from "~/server/utils/email/sendEventConfirmationEmail";
-import { isEventCancelable } from "~/server/utils/event";
+import { getParticipantCost, isEventCancelable } from "~/server/utils/event";
 import { checkRefundStatus } from "~/server/utils/payment";
 import {
   BUS_CANCELLED_MESSAGE,
   isBusCancelled
 } from "~/server/utils/tripCancellation/isCancelled";
+import { refundSeat } from "~/server/utils/tripCancellation/refundSeat";
 import { participantRefundState } from "~/server/utils/refunds";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { transferBooking } from "~/server/utils/transferBooking";
 import { isPayer } from "~/server/utils/accounts/bookingAccess";
 import { normaliseEmail } from "~/utils/email";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
-import { createPaymentIntent, createRefundIntent } from "~/utils/stripeHelpers";
+import { createPaymentIntent } from "~/utils/stripeHelpers";
 import { isTrainEvent } from "~/utils/transport";
 import { participantSchema, transferBookingSchema } from "~/utils/zodSchemas";
 
@@ -62,20 +62,6 @@ export type ParticipantWithParticipants = Prisma.ParticipantGetPayload<{
   };
 }>;
 
-const getParticipantCost = (
-  participant: Pick<ParticipantInput, "youth" | "member">,
-  event: VastraEvent
-) => {
-  if (participant.youth && participant.member) {
-    return event.youthMemberPrice;
-  } else if (participant.youth && !participant.member) {
-    return event.youthPrice;
-  } else if (!participant.youth && participant.member) {
-    return event.memberPrice;
-  } else {
-    return event.defaultPrice;
-  }
-};
 /**
  * Calculates the total cost
  * @param participants
@@ -485,81 +471,24 @@ export const eventPaymentRouter = createTRPCRouter({
         });
       }
 
-      if (isFree) {
-        await ctx.prisma.$transaction([
-          ctx.prisma.stripeRefund.create({
-            data: {
-              stripeRefundId: `no-refund-${participant.id}`,
-              amount: 0,
-              status: StripeRefundStatus.REFUNDED,
-              participantId: participant.id,
-              originalPaymentId: stripePayment.id
-            }
-          }),
-          ctx.prisma.participant.update({
-            where: {
-              id: participant.id
-            },
-            data: {
-              cancellationDate: new Date()
-            }
-          })
-        ]);
-        return stripePayment.id;
-      }
-
-      // One key per attempt: cancelling twice at once (e.g. a double-click) gets the same
-      // refund from Stripe, while a retry after a failed refund gets a new one.
-      const attempt = refundState.failedAttempts;
-      let stripeRefund;
-      try {
-        stripeRefund = await createRefundIntent({
-          paymentIntentId: stripePayment.stripePaymentId,
-          amount: participantPayAmount,
-          idempotencyKey: `cancel-${participant.id}-${attempt}`,
-          metadata: {
-            participantId: participant.id
-          }
-        });
-      } catch (err) {
-        console.error("Error creating refund request");
-        console.error(err);
-        const errorType = (err as { type?: string }).type;
-        if (errorType === "StripeIdempotencyError") {
-          // The same cancellation is being made right now
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Avbokningen behandlas redan"
-          });
-        }
-        captureException(err);
-        // If Stripe couldn't be reached, the refund may still have been created: a retry with
-        // the same key gets it. Otherwise Stripe refused it, and a retry needs a new key.
-        if (errorType !== "StripeConnectionError") {
-          await ctx.prisma.stripeRefund.create({
-            data: {
-              stripeRefundId: `refused-${participant.id}-${attempt}`,
-              amount: participantPayAmount,
-              status: StripeRefundStatus.ERROR,
-              errorMessage: (err as Error).message,
-              participantId: participant.id,
-              originalPaymentId: stripePayment.id
-            }
-          });
-        }
-        throw err;
-      }
-
-      // The webhook may already have recorded the outcome; this row is still added (append-only)
-      await ctx.prisma.stripeRefund.create({
-        data: {
-          stripeRefundId: stripeRefund.id,
-          amount: participantPayAmount,
-          status: StripeRefundStatus.CREATED,
-          participantId: participant.id,
-          originalPaymentId: stripePayment.id
-        }
+      const outcome = await refundSeat(ctx.prisma, {
+        participantId: participant.id,
+        payment: stripePayment,
+        amount: isFree ? 0 : participantPayAmount,
+        attempt: refundState.failedAttempts
       });
+      if (outcome.status === "in-progress") {
+        // The same cancellation is being made right now
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Avbokningen behandlas redan"
+        });
+      }
+      if (outcome.status === "refused" || outcome.status === "unreachable") {
+        console.error("Error creating refund request");
+        console.error(outcome.error);
+        throw outcome.error;
+      }
 
       return stripePayment.id;
     }),

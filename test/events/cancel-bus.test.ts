@@ -1,8 +1,13 @@
+import { StripePaymentStatus, StripeRefundStatus } from "~/generated/prisma/client";
+import { addHours, subHours } from "date-fns";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { adminCaller, publicCaller } from "../helpers/caller";
+import { adminCaller, publicCaller, userCaller } from "../helpers/caller";
+import { settleCancellations } from "../helpers/cancellation";
 import { prisma } from "../helpers/db";
 import { createEvent, participantInput } from "../helpers/factories";
-import { bookAndPay } from "../helpers/flows";
+import { book, bookAndPay } from "../helpers/flows";
+import { server } from "../mocks/server";
 import { fakeStripe } from "../mocks/stripe";
 
 const CANCELLED = "Bussen är inställd";
@@ -16,8 +21,8 @@ const tripWithTraveller = async () => {
     ]
   });
   const [bus1, bus2] = event.buses;
-  const { participants } = await bookAndPay(event.id, [participantInput(bus1!.id)]);
-  return { event, bus1: bus1!, bus2: bus2!, traveller: participants[0]! };
+  const { paymentIntent, participants } = await bookAndPay(event.id, [participantInput(bus1!.id)]);
+  return { event, bus1: bus1!, bus2: bus2!, traveller: participants[0]!, paymentIntent };
 };
 
 /** Cancels a bus straight in the database, as the admin action will. */
@@ -120,5 +125,331 @@ describe("a cancelled bus", () => {
       publicCaller().eventPayment.cancelBooking({ token: traveller.cancellationToken! })
     ).rejects.toThrow("Bussen är inställd. Du får tillbaka hela beloppet.");
     expect(fakeStripe.requestsTo("POST", "/refunds")).toEqual([]);
+  });
+});
+
+const cancelBus = (busId: string, reason?: string) =>
+  adminCaller().admin.cancelBus({ busId, reason });
+
+const cancelEvent = (eventId: string, reason?: string) =>
+  adminCaller().admin.cancelEvent({ eventId, reason });
+
+const refundRequests = () => fakeStripe.requestsTo("POST", "/refunds");
+
+const refundRequestsFor = (participantId: string) =>
+  refundRequests().filter(
+    (r) => (r.body.metadata as { participantId?: string } | undefined)?.participantId === participantId
+  );
+
+/** StripeRefund is append-only, so its rows in order tell what happened. */
+const refundHistory = async () =>
+  (await prisma.stripeRefund.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] })).map(
+    ({ stripeRefundId, status, participantId, amount }) => ({ stripeRefundId, status, participantId, amount })
+  );
+
+const refuseNextRefund = () =>
+  server.use(
+    http.post(
+      "https://api.stripe.com/v1/refunds",
+      () =>
+        HttpResponse.json(
+          { error: { type: "invalid_request_error", message: "Charge has been disputed" } },
+          { status: 400 }
+        ),
+      { once: true }
+    )
+  );
+
+describe("cancelling a bus", () => {
+  it("refunds a paid traveller in full, Stripe fee included", async () => {
+    const { bus1, traveller, paymentIntent } = await tripWithTraveller();
+    expect((await fakeStripe.settleCharge(paymentIntent.id, { fee: 1500 })).status).toBe(201);
+
+    await expect(cancelBus(bus1.id, "För få anmälda")).resolves.toEqual({ toRefund: 1 });
+    await settleCancellations();
+
+    expect(refundRequests()).toEqual([
+      expect.objectContaining({
+        body: {
+          payment_intent: paymentIntent.id,
+          amount: "40000",
+          reason: "requested_by_customer",
+          metadata: { participantId: traveller.id }
+        },
+        idempotencyKey: `cancel-${traveller.id}-0`
+      })
+    ]);
+    expect(await refundHistory()).toEqual([
+      expect.objectContaining({ status: StripeRefundStatus.CREATED, participantId: traveller.id, amount: 40000 })
+    ]);
+    expect(await prisma.bus.findUniqueOrThrow({ where: { id: bus1.id } })).toMatchObject({
+      cancelledAt: expect.any(Date),
+      cancelReason: "För få anmälda"
+    });
+
+    const [refund] = fakeStripe.refunds();
+    expect((await fakeStripe.completeRefund(refund!.id)).status).toBe(201);
+    expect(
+      (await prisma.participant.findUniqueOrThrow({ where: { id: traveller.id } })).cancellationDate
+    ).toEqual(expect.any(Date));
+  });
+
+  it("refunds only the group's travellers on the cancelled bus", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 10 },
+        { name: "Buss 2", seats: 10 }
+      ]
+    });
+    const [bus1, bus2] = event.buses;
+    const { participants } = await bookAndPay(event.id, [
+      participantInput(bus1!.id),
+      participantInput(bus2!.id)
+    ]);
+    const onBus1 = participants.find((p) => p.busId === bus1!.id)!;
+    const onBus2 = participants.find((p) => p.busId === bus2!.id)!;
+
+    await cancelBus(bus1!.id);
+    await settleCancellations();
+
+    expect(refundRequestsFor(onBus1.id)).toHaveLength(1);
+    expect(refundRequestsFor(onBus2.id)).toHaveLength(0);
+    expect(await prisma.stripeRefund.count({ where: { participantId: onBus2.id } })).toBe(0);
+  });
+
+  it("marks a free booking as refunded without asking Stripe", async () => {
+    const event = await createEvent();
+    const bus = event.buses[0]!;
+    await adminCaller().admin.addParticipant({
+      eventId: event.id,
+      busId: bus.id,
+      firstName: "Gratis",
+      lastName: "Gäst",
+      email: "gratis@test.se",
+      phone: "0701234567",
+      member: false,
+      youth: false
+    });
+    const guest = await prisma.participant.findFirstOrThrow({ where: { email: "gratis@test.se" } });
+
+    await cancelBus(bus.id);
+    await settleCancellations();
+
+    expect(refundRequests()).toEqual([]);
+    expect(await refundHistory()).toEqual([
+      { stripeRefundId: `no-refund-${guest.id}`, status: StripeRefundStatus.REFUNDED, participantId: guest.id, amount: 0 }
+    ]);
+    expect(
+      (await prisma.participant.findUniqueOrThrow({ where: { id: guest.id } })).cancellationDate
+    ).toEqual(expect.any(Date));
+  });
+
+  it("refunds a transferred seat to the original payment", async () => {
+    const { bus1, traveller, paymentIntent } = await tripWithTraveller();
+    await publicCaller().eventPayment.transferBooking({
+      token: traveller.cancellationToken!,
+      firstName: "Kalle",
+      lastName: "Köpare",
+      email: "kalle@test.se",
+      phone: "0701112233",
+      consent: true
+    });
+
+    await cancelBus(bus1.id);
+    await settleCancellations();
+
+    expect(refundRequests()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({ payment_intent: paymentIntent.id, amount: "40000" })
+      })
+    ]);
+  });
+
+  it("cancels an unpaid booking holding a seat on the bus", async () => {
+    const event = await createEvent();
+    const bus = event.buses[0]!;
+    const { paymentIntent } = await book(event.id, [participantInput(bus.id)]);
+
+    await expect(cancelBus(bus.id)).resolves.toEqual({ toRefund: 0 });
+
+    expect(fakeStripe.paymentIntents().find((pi) => pi.id === paymentIntent.id)?.status).toBe("canceled");
+    expect(
+      await prisma.stripePayment.count({
+        where: { stripePaymentId: paymentIntent.id, status: StripePaymentStatus.CANCELED }
+      })
+    ).toBe(1);
+  });
+
+  it("records a refund Stripe refuses and asks again on retry", async () => {
+    const { event, bus1, traveller } = await tripWithTraveller();
+    refuseNextRefund();
+
+    await cancelBus(bus1.id);
+    await settleCancellations();
+
+    expect(await refundHistory()).toEqual([
+      expect.objectContaining({ stripeRefundId: `refused-${traveller.id}-0`, status: StripeRefundStatus.ERROR })
+    ]);
+    expect((await adminCaller().admin.getCancellation({ eventId: event.id })).refunds).toEqual({
+      done: 0,
+      pending: 0,
+      left: 1,
+      running: false
+    });
+
+    await expect(
+      adminCaller().admin.retryCancellationRefunds({ eventId: event.id })
+    ).resolves.toEqual({ toRefund: 1 });
+    await settleCancellations();
+
+    expect(refundRequests().at(-1)?.idempotencyKey).toBe(`cancel-${traveller.id}-1`);
+    expect((await refundHistory()).at(-1)).toMatchObject({ status: StripeRefundStatus.CREATED });
+    expect((await adminCaller().admin.getCancellation({ eventId: event.id })).refunds).toMatchObject({
+      pending: 1,
+      left: 0
+    });
+  });
+
+  it("refunds each traveller once when the admin clicks twice", async () => {
+    const { bus1 } = await tripWithTraveller();
+
+    await Promise.all([cancelBus(bus1.id), cancelBus(bus1.id)]);
+    await settleCancellations();
+
+    expect(fakeStripe.refunds()).toHaveLength(1);
+  });
+
+  it("refunds once when the traveller cancels at the same moment", async () => {
+    const { bus1, traveller, paymentIntent } = await tripWithTraveller();
+    await fakeStripe.settleCharge(paymentIntent.id, { fee: 1500 });
+
+    await Promise.allSettled([
+      publicCaller().eventPayment.cancelBooking({ token: traveller.cancellationToken! }),
+      cancelBus(bus1.id)
+    ]);
+    await settleCancellations();
+
+    expect(fakeStripe.refunds()).toHaveLength(1);
+  });
+
+  it("doesn't top up a traveller who had already cancelled", async () => {
+    const { bus1, traveller, paymentIntent } = await tripWithTraveller();
+    await fakeStripe.settleCharge(paymentIntent.id, { fee: 1500 });
+    await publicCaller().eventPayment.cancelBooking({ token: traveller.cancellationToken! });
+
+    await expect(cancelBus(bus1.id)).resolves.toEqual({ toRefund: 0 });
+    await settleCancellations();
+
+    expect(fakeStripe.refunds()).toHaveLength(1);
+  });
+
+  it("refunds a non-refundable trip leaving within 36 hours", async () => {
+    const event = await createEvent({ departure: addHours(new Date(), 10), refundable: false });
+    const bus = event.buses[0]!;
+    await bookAndPay(event.id, [participantInput(bus.id)]);
+
+    await cancelBus(bus.id);
+    await settleCancellations();
+
+    expect(refundRequests()).toEqual([
+      expect.objectContaining({ body: expect.objectContaining({ amount: "40000" }) })
+    ]);
+  });
+
+  it("returns before the refunds are done", async () => {
+    const event = await createEvent();
+    const bus = event.buses[0]!;
+    await bookAndPay(event.id, [participantInput(bus.id), participantInput(bus.id)]);
+    let release!: () => void;
+    const stripeAnswers = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post("https://api.stripe.com/v1/refunds", async () => {
+        await stripeAnswers;
+      })
+    );
+
+    await expect(cancelBus(bus.id)).resolves.toEqual({ toRefund: 2 });
+    expect((await adminCaller().admin.getCancellation({ eventId: event.id })).refunds.running).toBe(true);
+
+    release();
+    await settleCancellations();
+    expect((await adminCaller().admin.getCancellation({ eventId: event.id })).refunds).toEqual({
+      done: 0,
+      pending: 2,
+      left: 0,
+      running: false
+    });
+  });
+
+  it("cancels an empty bus without asking Stripe", async () => {
+    const event = await createEvent();
+    const bus = event.buses[0]!;
+
+    await expect(cancelBus(bus.id)).resolves.toEqual({ toRefund: 0 });
+
+    expect(refundRequests()).toEqual([]);
+    expect((await prisma.bus.findUniqueOrThrow({ where: { id: bus.id } })).cancelledAt).toEqual(
+      expect.any(Date)
+    );
+  });
+
+  it("refuses a trip that has already left", async () => {
+    const event = await createEvent({ departure: subHours(new Date(), 1) });
+    const bus = event.buses[0]!;
+
+    await expect(cancelBus(bus.id)).rejects.toThrow("Resan har redan avgått");
+
+    expect((await prisma.bus.findUniqueOrThrow({ where: { id: bus.id } })).cancelledAt).toBeNull();
+  });
+
+  it("takes a reason of up to 190 characters and treats a blank one as none", async () => {
+    const event = await createEvent();
+    const bus = event.buses[0]!;
+
+    await expect(cancelBus(bus.id, "x".repeat(191))).rejects.toThrow();
+    await cancelBus(bus.id, "   ");
+
+    expect((await prisma.bus.findUniqueOrThrow({ where: { id: bus.id } })).cancelReason).toBeNull();
+  });
+
+  it("is for admins only", async () => {
+    const event = await createEvent();
+
+    await expect(userCaller().admin.cancelBus({ busId: event.buses[0]!.id })).rejects.toThrow();
+  });
+
+  it("tells the admin how many travellers a cancellation would refund, and how much", async () => {
+    const { event, bus1, bus2 } = await tripWithTraveller();
+
+    expect((await adminCaller().admin.getCancellation({ eventId: event.id })).toRefund).toEqual([
+      { busId: bus1.id, travellers: 1, amount: 400 },
+      { busId: bus2.id, travellers: 0, amount: 0 }
+    ]);
+  });
+});
+
+describe("cancelling a trip", () => {
+  it("cancels the trip and every bus, and refunds everyone", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 10 },
+        { name: "Buss 2", seats: 10 }
+      ]
+    });
+    const [bus1, bus2] = event.buses;
+    await bookAndPay(event.id, [participantInput(bus1!.id)]);
+    await bookAndPay(event.id, [participantInput(bus2!.id)]);
+
+    await expect(cancelEvent(event.id, "Matchen flyttad")).resolves.toEqual({ toRefund: 2 });
+    await settleCancellations();
+
+    expect(await prisma.vastraEvent.findUniqueOrThrow({ where: { id: event.id } })).toMatchObject({
+      cancelledAt: expect.any(Date),
+      cancelReason: "Matchen flyttad"
+    });
+    expect(
+      (await prisma.bus.findMany({ where: { eventId: event.id } })).map((b) => b.cancelledAt)
+    ).toEqual([expect.any(Date), expect.any(Date)]);
+    expect(fakeStripe.refunds()).toHaveLength(2);
   });
 });

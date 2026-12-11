@@ -231,6 +231,22 @@ export const stripeHandlers = [
     const idempotencyKey = request.headers.get("idempotency-key");
     const earlier = idempotencyKey ? state.refundsByIdempotencyKey.get(idempotencyKey) : undefined;
     if (earlier) {
+      // Like Stripe: a key reused with other parameters is an error, not the earlier refund
+      if (
+        String(earlier.amount) !== String(body.amount) ||
+        earlier.payment_intent !== String(body.payment_intent)
+      ) {
+        return HttpResponse.json(
+          {
+            error: {
+              type: "idempotency_error",
+              message:
+                "Keys for idempotent requests can only be used with the same parameters they were first used with."
+            }
+          },
+          { status: 400 }
+        );
+      }
       return HttpResponse.json(earlier);
     }
     const amount = Number(body.amount);
