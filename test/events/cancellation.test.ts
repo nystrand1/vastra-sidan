@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { adminCaller, publicCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
-import { createEvent, createParticipant, participantInput } from "../helpers/factories";
+import { createCurrentMember, createEvent, createParticipant, participantInput } from "../helpers/factories";
 import { availableSeats, bookAndPay } from "../helpers/flows";
 import { server } from "../mocks/server";
 import { fakeStripe } from "../mocks/stripe";
@@ -19,7 +19,7 @@ const bookTwoTravellers = async ({ departure }: { departure?: Date } = {}) => {
   const event = await createEvent({ departure, buses: [{ name: "Buss 1", seats: 10 }] });
   const busId = event.buses[0]!.id;
   const { paymentIntent, participants } = await bookAndPay(event.id, [
-    participantInput(busId, { member: true }),
+    participantInput(busId, { email: (await createCurrentMember()).email }),
     participantInput(busId)
   ]);
   const settled = await fakeStripe.settleCharge(paymentIntent.id, { fee: 1500 });
@@ -203,7 +203,7 @@ describe("cancelling a booking", () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
     const { consent: _consent, ...input } = participantInput(busId);
-    await adminCaller().admin.addParticipant({ ...input, eventId: event.id });
+    await adminCaller().admin.addParticipant({ ...input, member: false, eventId: event.id });
     const participant = await prisma.participant.findFirstOrThrow();
 
     await cancel(participant.cancellationToken);

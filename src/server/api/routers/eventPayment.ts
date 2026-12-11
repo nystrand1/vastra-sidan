@@ -24,14 +24,13 @@ import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { transferBooking } from "~/server/utils/transferBooking";
 import { isPayer } from "~/server/utils/accounts/bookingAccess";
 import { membershipLookups } from "~/server/utils/member/lookupLimit";
+import { memberPriceFlags } from "~/server/utils/member/memberPrice";
 import { getMembershipStatus, type MembershipStatus } from "~/server/utils/member/membershipStatus";
 import { normaliseEmail } from "~/utils/email";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { createPaymentIntent, createRefundIntent } from "~/utils/stripeHelpers";
 import { isTrainEvent } from "~/utils/transport";
 import { participantSchema, transferBookingSchema } from "~/utils/zodSchemas";
-
-type ParticipantInput = z.infer<typeof participantSchema>;
 
 export type ParticipantWithBusAndEvent = Prisma.ParticipantGetPayload<{
   include: {
@@ -61,7 +60,7 @@ export type ParticipantWithParticipants = Prisma.ParticipantGetPayload<{
 }>;
 
 const getParticipantCost = (
-  participant: Pick<ParticipantInput, "youth" | "member">,
+  participant: { member: boolean; youth: boolean },
   event: VastraEvent
 ) => {
   if (participant.youth && participant.member) {
@@ -73,21 +72,6 @@ const getParticipantCost = (
   } else {
     return event.defaultPrice;
   }
-};
-/**
- * Calculates the total cost
- * @param participants
- * @param event
- * @returns The total cost in cents (ören)
- */
-const calculateCost = (
-  participants: ParticipantInput[],
-  event: VastraEvent
-) => {
-  const totalCost = participants.reduce((acc, participant) => {
-    return acc + getParticipantCost(participant, event);
-  }, 0);
-  return totalCost * 100;
 };
 
 export const participantFormatter = (
@@ -250,20 +234,29 @@ export const eventPaymentRouter = createTRPCRouter({
           });
         }
 
+        // Member price comes from the membership, never from the form
+        const memberFlags = await memberPriceFlags(
+          tx,
+          event.id,
+          input.participants.map((p) => p.email)
+        );
+
         const created = [];
-        for (const {
+        for (const [index, {
           consent: _consent,
           firstName,
           lastName,
           ...participant
-        } of input.participants) {
+        }] of input.participants.entries()) {
+          const member = memberFlags[index] ?? false;
           created.push(
             await tx.participant.create({
               data: {
                 ...participant,
+                member,
                 name: `${firstName} ${lastName}`,
                 userEmail: participant.email,
-                payAmount: getParticipantCost(participant, event),
+                payAmount: getParticipantCost({ member, youth: participant.youth }, event),
                 eventId: event.id
               }
             })
@@ -272,7 +265,8 @@ export const eventPaymentRouter = createTRPCRouter({
         return created;
       });
 
-      const cost = calculateCost(input.participants, event);
+      // In öre, as Stripe wants it
+      const cost = participants.reduce((sum, p) => sum + (p.payAmount ?? 0), 0) * 100;
 
       try {
         const payee = participants[0];
@@ -310,7 +304,7 @@ export const eventPaymentRouter = createTRPCRouter({
             }
           }
         });
-        return stripeRes.client_secret;
+        return { clientSecret: stripeRes.client_secret, total: cost / 100 };
       } catch (err) {
         console.error("Error creating payment request");
         const error = err as { response: { data: any } };

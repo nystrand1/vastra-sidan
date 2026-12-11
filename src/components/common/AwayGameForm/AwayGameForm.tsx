@@ -30,7 +30,8 @@ export const AwayGameForm = () => {
   const { query } = useRouter();
   const { id } = query as { id: string };
   const { data: awayGame, isLoading } = api.public.getAwayGame.useQuery({ id: id });
-  const { mutateAsync: createPaymentIntent, data: clientSecret } = api.eventPayment.requestStripePayment.useMutation();
+  const { mutateAsync: createPaymentIntent, data: payment } = api.eventPayment.requestStripePayment.useMutation();
+  const clientSecret = payment?.clientSecret;
   const { mutate: releasePendingBooking } = api.eventPayment.releasePendingBooking.useMutation();
 
   const firstAvailableBus = awayGame?.buses.find((bus) => bus.availableSeats > 0);
@@ -46,7 +47,6 @@ export const AwayGameForm = () => {
           lastName: user?.lastName ?? '',
           email: user?.email ?? '',
           phone: user?.phone ?? '',
-          member: false,
           youth: false,
           busId: firstAvailableBus?.id ?? '',
           note: '',
@@ -83,8 +83,8 @@ export const AwayGameForm = () => {
   if (isLoading) return null;
   if (!awayGame) return null;
 
-  const totalPrice = form.watch('participants').reduce((acc, { member, youth }) => {
-    return acc + getParticipantPrice(!!member, !!youth, awayGame);
+  const totalPrice = form.watch('participants').reduce((acc, { youth }) => {
+    return acc + getParticipantPrice(false, !!youth, awayGame);
   }, 0);
 
   const handleSubmit = async ({ participants }: z.infer<typeof eventSignupSchema>) => {
@@ -133,7 +133,7 @@ export const AwayGameForm = () => {
               releasePendingBooking({ clientSecret });
             }}
             clientSecret={clientSecret}
-            title={awayGame ? `${awayGame.name}: ${totalPrice} kr` : 'Betalning för bortaresa'}
+            title={awayGame ? `${awayGame.name}: ${payment?.total ?? totalPrice} kr` : 'Betalning för bortaresa'}
             subTitle={`${passengers.fields.length} passagerare`}
           />
         </Elements>
@@ -242,24 +242,6 @@ export const AwayGameForm = () => {
                     />
                     <FormField
                       control={form.control}
-                      name={`participants.${index}.member`}
-                      render={({ field }) => (
-                        <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
-                          <FormControl>
-                            <Checkbox onCheckedChange={field.onChange} checked={field.value} />
-                          </FormControl>
-                          <FormMessage />
-                          <div>
-                            <FormLabel>
-                              Medlem
-                            </FormLabel>
-                            <FormMessage />
-                          </div>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
                       name={`participants.${index}.youth`}
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
@@ -306,7 +288,6 @@ export const AwayGameForm = () => {
                       lastName: '',
                       email: '',
                       phone: '',
-                      member: false,
                       youth: false,
                       busId: firstAvailableBus?.id ?? '',
                       consent: isTrain,

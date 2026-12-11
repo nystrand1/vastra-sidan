@@ -36,7 +36,7 @@ describe("payer of a booking", () => {
   it("records the signed-in user as payer even when they are not the first traveller", async () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
-    const clientSecret = await userCaller({ email: "Konto@test.se" }).eventPayment.requestStripePayment({
+    const { clientSecret } = await userCaller({ email: "Konto@test.se" }).eventPayment.requestStripePayment({
       eventId: event.id,
       participants: [participantInput(busId), participantInput(busId)]
     });
@@ -79,7 +79,7 @@ describe("payer across the payment's status history", () => {
 
   it("keeps the payer on the cancelled record", async () => {
     const event = await createEvent();
-    const clientSecret = await publicCaller().eventPayment.requestStripePayment({
+    const { clientSecret } = await publicCaller().eventPayment.requestStripePayment({
       eventId: event.id,
       participants: [participantInput(event.buses[0]!.id)]
     });
