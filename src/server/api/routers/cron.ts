@@ -22,6 +22,7 @@ import {
   awayGameToEvent,
   deactivateMissingTrips,
   fetchAllAwayGames,
+  updateHonoraryMemberships,
   upsertBus,
   upsertEvent,
   upsertMembership,
@@ -137,6 +138,8 @@ export const cronRouter = createTRPCRouter({
     if (changed.some(Boolean)) {
       await revalidatePages(["/bli-medlem"]);
     }
+    const honorary = await updateHonoraryMemberships(ctx.prisma);
+    if (honorary > 0) console.info(`Gave ${honorary} honorary memberships the newest card`);
     try {
       await announceNewMemberships(
         ctx.prisma,

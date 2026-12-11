@@ -61,13 +61,48 @@ describe("admin: member list", () => {
     expect(active[0]).toMatchObject({ id: member.id, becameMemberAt: paid2026 });
   });
 
-  it("ignores honorary rows that share a season's id", async () => {
+  it("lists honorary members in every season, as honorary", async () => {
     const old = await createExpiredSeason();
-    const honorary = await createHonoraryMembership({ wordpressId: old.regular.wordpressId });
-    await createMemberWith({ memberships: [{ membership: honorary }] });
+    const current = await createSeason();
+    const honorary = await createHonoraryMembership();
+    const hedern = await createMemberWith({ memberships: [{ membership: honorary }] });
+    // Honorary who also paid for both seasons: shown as honorary, once
+    const alsoPaid = await createMemberWith({
+      memberships: [
+        { membership: honorary },
+        { membership: old.regular, paidAt: addMonths(old.regular.startDate, 1) },
+        { membership: current.regular, paidAt: addWeeks(current.regular.startDate, 1) }
+      ]
+    });
+    const lapsed = await createMemberWith({ memberships: [{ membership: old.regular }] });
     const caller = adminCaller();
 
-    expect(await caller.admin.getMemberList({ kind: "season", wordpressId: old.regular.wordpressId })).toEqual([]);
+    const past = await caller.admin.getMemberList({ kind: "season", wordpressId: old.regular.wordpressId });
+    const now = await caller.admin.getMemberList({ kind: "season", wordpressId: current.regular.wordpressId });
+
+    const asHonorary = { type: "HONORARY", membershipName: "Hedersmedlemskap", becameMemberAt: null };
+    expect(past).toHaveLength(3);
+    expect(past.find((r) => r.id === lapsed.id)).toMatchObject({ type: "REGULAR" });
+    expect(past.find((r) => r.id === hedern.id)).toMatchObject(asHonorary);
+    expect(past.find((r) => r.id === alsoPaid.id)).toMatchObject(asHonorary);
+    expect(now).toHaveLength(2);
+    expect(now.find((r) => r.id === hedern.id)).toMatchObject(asHonorary);
+    expect(now.find((r) => r.id === alsoPaid.id)).toMatchObject(asHonorary);
+    // Honorary membership never runs out, so they always renewed
+    expect(
+      (await caller.admin.getMemberList({ kind: "notRenewed", wordpressId: old.regular.wordpressId })).map((r) => r.id)
+    ).toEqual([lapsed.id]);
+  });
+
+  it("lists an honorary member once when the honorary row shares a season's id", async () => {
+    const old = await createExpiredSeason();
+    const honorary = await createHonoraryMembership({ wordpressId: old.regular.wordpressId });
+    const hedern = await createMemberWith({ memberships: [{ membership: honorary }] });
+    const caller = adminCaller();
+
+    expect(await caller.admin.getMemberList({ kind: "season", wordpressId: old.regular.wordpressId })).toMatchObject([
+      { id: hedern.id, type: "HONORARY" }
+    ]);
     expect(await caller.admin.getMemberList({ kind: "notRenewed", wordpressId: old.regular.wordpressId })).toEqual([]);
     const seasons = await caller.admin.getMemberSeasons();
     expect(seasons.filter((s) => s.wordpressId === old.regular.wordpressId)).toHaveLength(1);

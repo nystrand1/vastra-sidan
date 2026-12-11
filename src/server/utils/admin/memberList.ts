@@ -47,7 +47,8 @@ const whereFor = (view: MemberListView, now: Date): Prisma.MemberWhereInput => {
     return { memberships: { some: { startDate: { lte: now }, endDate: { gte: now } } } };
   }
   const inSeason = { memberships: { some: { wordpressId: view.wordpressId, type: { not: "HONORARY" as const } } } };
-  if (view.kind === "season") return inSeason;
+  // Honorary membership never ends, so honorary members count in every season
+  if (view.kind === "season") return { OR: [inSeason, { memberships: { some: { type: "HONORARY" } } }] };
   return { ...inSeason, NOT: { memberships: { some: { endDate: { gte: now } } } } };
 };
 
@@ -71,11 +72,15 @@ export const getMemberList = async (
   const rows: MemberListRow[] = [];
   for (const member of members) {
     // Memberships are sorted newest end date first, so `find` gives the latest one.
-    const membership = member.memberships.find((m) =>
+    // In a season, an honorary member shows as honorary even if they also paid for it,
+    // as in the active view, where the never-ending honorary row is the latest.
+    const membership =
       view.kind === "active"
-        ? m.startDate <= now && m.endDate >= now
-        : m.wordpressId === view.wordpressId && m.type !== "HONORARY"
-    );
+        ? member.memberships.find((m) => m.startDate <= now && m.endDate >= now)
+        : view.kind === "season"
+          ? (member.memberships.find((m) => m.type === "HONORARY") ??
+            member.memberships.find((m) => m.wordpressId === view.wordpressId))
+          : member.memberships.find((m) => m.wordpressId === view.wordpressId && m.type !== "HONORARY");
     if (!membership) continue;
 
     const payments = member.stripePayments.map((p) => ({ ...p, refunded: p.stripeRefunds.length > 0 }));

@@ -298,3 +298,31 @@ export const upsertMembership = async (
   });
   return true;
 };
+
+/**
+ * Honorary membership is one hand-made row that never ends. After a sync it takes the newest
+ * season's card (image and 3D model), so honorary members always carry the latest card. Nothing
+ * is sent to anyone.
+ * @returns how many honorary memberships changed.
+ */
+export const updateHonoraryMemberships = async (prisma: PrismaClient) => {
+  const newest = await prisma.membership.findFirst({
+    where: { type: { not: MembershipType.HONORARY } },
+    orderBy: [{ startDate: "desc" }, { endDate: "desc" }],
+    select: { imageUrl: true, textureUrl: true }
+  });
+  if (!newest) return 0;
+  const honorary = await prisma.membership.findMany({
+    where: { type: MembershipType.HONORARY }
+  });
+  const changed = honorary.filter(
+    (m) => m.imageUrl !== newest.imageUrl || m.textureUrl !== newest.textureUrl
+  );
+  if (changed.length > 0) {
+    await prisma.membership.updateMany({
+      where: { id: { in: changed.map((m) => m.id) } },
+      data: newest
+    });
+  }
+  return changed.length;
+};
