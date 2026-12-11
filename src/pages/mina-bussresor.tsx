@@ -19,6 +19,8 @@ type MyTrip = inferRouterOutputs<AppRouter>["user"]["getMyBookings"]["upcoming"]
 type MySeat = MyTrip["seats"][number];
 
 const seatStatus = (seat: MySeat) => {
+  // An admin cancelled the bus or the trip; it says so even once the refund is through
+  if (seat.busCancelled) return "Inställd";
   if (seat.hasCancelled) return "Avbokad";
   if (seat.refundPending) return "Återbetalning behandlas";
   if (seat.transferredAway) return "Överlåten";
@@ -60,6 +62,7 @@ const tripStatus = (trip: MyTrip) => {
   const changed = statuses.filter(Boolean);
   if (changed.length === 0) return null;
   if (changed.length === statuses.length && new Set(changed).size === 1) return changed[0];
+  if (trip.seats.some((seat) => seat.busCancelled)) return "Delvis inställd";
   return trip.seats.some((seat) => seat.hasCancelled || seat.refundPending)
     ? "Delvis avbokad"
     : "Delvis överlåten";
@@ -100,13 +103,16 @@ const UpcomingSeat = ({
 }) => {
   const [open, setOpen] = useState(false);
   const status = seatStatus(seat);
-  const canManage = !!seat.cancellationToken && !seat.hasCancelled && !seat.refundPending;
+  const canManage =
+    !!seat.cancellationToken && !seat.hasCancelled && !seat.refundPending && !seat.busCancelled;
   const transport = getTransportLabels(trip.isTrain);
   const busOptions = trip.buses.map((bus) => {
     const fullyBooked = bus.availableSeats <= 0;
     return {
       value: bus.id,
-      label: `${bus.name} - (${bus._count.passengers}/${bus.seats})` + (fullyBooked ? " - Fullbokad" : ""),
+      label:
+        `${bus.name} - (${bus._count.passengers}/${bus.seats})` +
+        (bus.cancelled ? " - Inställd" : fullyBooked ? " - Fullbokad" : ""),
       disabled: fullyBooked
     };
   });
@@ -119,6 +125,11 @@ const UpcomingSeat = ({
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{seat.name}</p>
           {detail && <p className="text-sm text-slate-400">{detail}</p>}
+          {seat.busCancelled && (
+            <p className="text-sm text-slate-300">
+              {seat.cancelReason ? `${seat.cancelReason}. ` : ""}Du får tillbaka hela beloppet.
+            </p>
+          )}
         </div>
         {status && <StatusChip>{status}</StatusChip>}
         {canManage && (

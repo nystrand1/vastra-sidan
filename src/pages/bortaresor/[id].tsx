@@ -62,7 +62,14 @@ export const BusPage = () => {
             className="w-full space-y-6"
             itemClassName="md:w-full"
             />
-          {!gameExpired && (
+          {!gameExpired && game.cancelledAt && (
+            <div className="rounded-xl bg-slate-800 p-4 text-white">
+              <p className="text-xl font-semibold">Resan är inställd</p>
+              {game.cancelReason && <p>{game.cancelReason}</p>}
+              <p>Alla som har betalat får tillbaka hela beloppet.</p>
+            </div>
+          )}
+          {!gameExpired && !game.cancelledAt && (
             <AwayGameForm />
           )}
           {gameExpired && (

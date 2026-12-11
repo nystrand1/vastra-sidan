@@ -8,6 +8,7 @@ import { busesWithBookedSeats } from "~/server/utils/busCapacity";
 import { normaliseEmail } from "~/utils/email";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { isTrainEvent } from "~/utils/transport";
+import { isBusCancelled } from "~/server/utils/tripCancellation/isCancelled";
 
 export type MySeat = ReturnType<typeof participantFormatter> & {
   /** The seat's current holder is the signed-in user. */
@@ -27,6 +28,8 @@ export type MyTrip = {
     id: string;
     name: string;
     seats: number;
+    /** The bus, or its whole trip, is cancelled */
+    cancelled: boolean;
     availableSeats: number;
     _count: { passengers: number };
   }[];
@@ -104,13 +107,17 @@ export const getMyBookings = async (
         departureTime: formatSwedishTime(event.date, "HH:mm"),
         isTrain: isTrainEvent(event),
         refundable: event.refundable,
-        buses: event.buses.map((bus) => ({
-          id: bus.id,
-          name: bus.name,
-          seats: bus.seats,
-          availableSeats: bus.seats - bus._count.passengers,
-          _count: { passengers: bus._count.passengers }
-        })),
+        buses: event.buses.map((bus) => {
+          const cancelled = isBusCancelled(bus, event);
+          return {
+            id: bus.id,
+            name: bus.name,
+            seats: bus.seats,
+            cancelled,
+            availableSeats: cancelled ? 0 : bus.seats - bus._count.passengers,
+            _count: { passengers: bus._count.passengers }
+          };
+        }),
         seats: []
       };
       byEvent.set(event.id, trip);
@@ -157,6 +164,8 @@ export const getMyBookings = async (
       youth: false,
       transferred: true,
       transferDisabled: true,
+      busCancelled: false,
+      cancelReason: null,
       isOwn: false,
       transferredAway: true
     });

@@ -52,6 +52,7 @@ export type ParticipantWithParticipants = Prisma.ParticipantGetPayload<{
         participants: {
           include: {
             event: true;
+            bus: { select: { cancelledAt: true; cancelReason: true } };
             stripeRefunds: true;
             cancellationDate: true;
             transfers: { select: { id: true } };
@@ -81,7 +82,9 @@ const calculateCost = (
 export const participantFormatter = (
   participant: ParticipantWithParticipants["stripePayments"][number]["participants"][number]
 ) => {
-  const isCancelable = isEventCancelable(participant.event.date);
+  // An admin cancelled the bus or the whole trip: the seat is refunded in full
+  const busCancelled = isBusCancelled(participant.bus, participant.event);
+  const isCancelable = isEventCancelable(participant.event.date) && !busCancelled;
   const refundState = participantRefundState(participant.stripeRefunds);
   const hasCancelled = refundState.refunded;
   // Cancelled, but Stripe hasn't confirmed the refund yet
@@ -108,7 +111,11 @@ export const participantFormatter = (
     // Handed over from the original booking; can't be cancelled through the site
     transferred: participant.transfers.length > 0,
     // Transfers close 36 hours before departure, at the same time as cancellations
-    transferDisabled: !isCancelable
+    transferDisabled: !isCancelable,
+    busCancelled,
+    cancelReason: busCancelled
+      ? (participant.bus?.cancelReason ?? participant.event.cancelReason)
+      : null
   };
   return res;
 };
@@ -116,6 +123,7 @@ export const participantFormatter = (
 /** What a participant row needs to be shown with `participantFormatter`. */
 export const formattedParticipantInclude = {
   event: true,
+  bus: { select: { cancelledAt: true, cancelReason: true } },
   stripeRefunds: true,
   transfers: { select: { id: true } }
 } satisfies Prisma.ParticipantInclude;
@@ -512,10 +520,14 @@ export const eventPaymentRouter = createTRPCRouter({
         isTrain: isTrainEvent(participant.event),
         departureTime: formatSwedishTime(participant.event.date, "HH:mm"),
         refundable: participant.event.refundable,
-        buses: participant.event.buses.map((bus) => ({
-          ...bus,
-          availableSeats: bus.seats - bus._count.passengers
-        }))
+        buses: participant.event.buses.map((bus) => {
+          const cancelled = isBusCancelled(bus, participant.event);
+          return {
+            ...bus,
+            cancelled,
+            availableSeats: cancelled ? 0 : bus.seats - bus._count.passengers
+          };
+        })
       });
 
       // Prisma reads the related rows (transfers, the payment's travellers and their tokens) in

@@ -11,6 +11,7 @@ import { busesWithBookedSeats } from "~/server/utils/busCapacity";
 import { getStartPage } from "~/server/utils/public/getStartPage";
 import { getSeasonOverview } from "~/server/utils/seasonOverview";
 import { getTicketOverview } from "~/server/utils/ticketOverview";
+import { isBusCancelled } from "~/server/utils/tripCancellation/isCancelled";
 
 export const publicRouter = createTRPCRouter({
   getAwayGames: publicProcedure.query(async ({ ctx }) => {
@@ -26,14 +27,15 @@ export const publicRouter = createTRPCRouter({
         date: "asc"
       }
     });
-    const eventWithParticiantCount = res.map((event) => ({
-      ...event,
-      maxSeats: event.buses.reduce((acc, bus) => acc + bus.seats, 0),
-      bookedSeats: event.buses.reduce(
-        (acc, bus) => acc + bus._count.passengers,
-        0
-      )
-    }));
+    const eventWithParticiantCount = res.map((event) => {
+      // A cancelled bus neither offers seats nor counts its (refunded) travellers
+      const running = event.buses.filter((bus) => !bus.cancelledAt);
+      return {
+        ...event,
+        maxSeats: running.reduce((acc, bus) => acc + bus.seats, 0),
+        bookedSeats: running.reduce((acc, bus) => acc + bus._count.passengers, 0)
+      };
+    });
 
     return eventWithParticiantCount;
   }),
@@ -55,10 +57,14 @@ export const publicRouter = createTRPCRouter({
         ...res,
         buses: res.buses
           .sort((a, b) => a.name.localeCompare(b.name))
-          .map((bus) => ({
-            ...bus,
-            availableSeats: bus.seats - bus._count.passengers
-          }))
+          .map((bus) => {
+            const cancelled = isBusCancelled(bus, res);
+            return {
+              ...bus,
+              cancelled,
+              availableSeats: cancelled ? 0 : bus.seats - bus._count.passengers
+            };
+          })
       };
     }),
   getAvailableMemberships: membershipProcedure.query(async ({ ctx }) => {

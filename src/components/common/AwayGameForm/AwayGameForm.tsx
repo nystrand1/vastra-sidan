@@ -218,7 +218,12 @@ export const AwayGameForm = () => {
                             <SelectContent>
                               {awayGame.buses.map((bus) => (
                                 <SelectItem key={bus.id} value={bus.id} disabled={bus.availableSeats <= 0}>
-                                  {bus.name} {bus.availableSeats > 0 ? `(${bus.seats-bus.availableSeats}/${bus.seats})` : '(Fullbokad)'}
+                                  {bus.name}{" "}
+                                  {bus.cancelled
+                                    ? "(Inställd)"
+                                    : bus.availableSeats > 0
+                                      ? `(${bus.seats - bus.availableSeats}/${bus.seats})`
+                                      : "(Fullbokad)"}
                                 </SelectItem>
                               ))}
                             </SelectContent>

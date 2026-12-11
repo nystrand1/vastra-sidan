@@ -703,3 +703,47 @@ describe("a payment that lands after cancelling", () => {
     expect(confirmations(event.name).map((e) => e.to)).toEqual(["aker@test.se"]);
   });
 });
+
+describe("the public trip pages", () => {
+  it("leave a cancelled bus's seats out of the trip's total", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 50 },
+        { name: "Buss 2", seats: 20 }
+      ]
+    });
+    await markBusCancelled(event.buses[0]!.id);
+
+    const trips = await publicCaller().public.getAwayGames();
+
+    expect(trips.find((t) => t.id === event.id)).toMatchObject({ maxSeats: 20, bookedSeats: 0 });
+  });
+
+  it("show a cancelled bus with no free seats", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 50 },
+        { name: "Buss 2", seats: 20 }
+      ]
+    });
+    const [bus1, bus2] = event.buses;
+    await markBusCancelled(bus1!.id);
+
+    const trip = await publicCaller().public.getAwayGame({ id: event.id });
+
+    expect(trip?.buses).toEqual([
+      expect.objectContaining({ id: bus1!.id, cancelled: true, availableSeats: 0 }),
+      expect.objectContaining({ id: bus2!.id, cancelled: false, availableSeats: 20 })
+    ]);
+  });
+
+  it("show a cancelled trip and why", async () => {
+    const event = await createEvent();
+    await cancelEvent(event.id, "Matchen är flyttad");
+
+    const trip = await publicCaller().public.getAwayGame({ id: event.id });
+
+    expect(trip).toMatchObject({ cancelledAt: expect.any(Date), cancelReason: "Matchen är flyttad" });
+    expect(trip?.buses.every((b) => b.cancelled && b.availableSeats === 0)).toBe(true);
+  });
+});

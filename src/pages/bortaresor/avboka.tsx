@@ -22,7 +22,9 @@ export const CancelPage = () => {
     const fullyBooked = bus.availableSeats <= 0;
     return {
       value: bus.id,
-      label: `${bus.name} - (${bus._count.passengers}/${bus.seats})` + (fullyBooked ? " - Fullbokad" : "") ,
+      label:
+        `${bus.name} - (${bus._count.passengers}/${bus.seats})` +
+        (bus.cancelled ? " - Inställd" : fullyBooked ? " - Fullbokad" : ""),
       disabled: fullyBooked
     }
   })
