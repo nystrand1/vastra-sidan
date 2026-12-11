@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { appRouter } from "~/server/api/root";
 import { clientIp } from "~/server/utils/clientIp";
 import { publicCaller } from "../helpers/caller";
 import { createMemberWith, createSeason } from "../helpers/factories";
@@ -28,6 +29,12 @@ describe("membership lookup", () => {
     expect(
       await publicCaller({ ip: "203.0.113.6" }).eventPayment.membershipStatus({ email: "x@test.se" })
     ).not.toBeNull();
+  });
+
+  it("is sent as POST, so emails stay out of URLs, server logs and Sentry", () => {
+    // Queries go as GET with their input in the URL; mutations go as POST with it in the body
+    const procedures = appRouter._def.procedures as unknown as Record<string, { _def: { type: string } } | undefined>;
+    expect(procedures["eventPayment.membershipStatus"]?._def.type).toBe("mutation");
   });
 
   it("does not limit callers without an address", async () => {

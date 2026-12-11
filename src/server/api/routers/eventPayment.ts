@@ -323,11 +323,12 @@ export const eventPaymentRouter = createTRPCRouter({
   /**
    * Whether an email has a current membership, for the booking form. Limited per IP address so
    * nobody can run through a list of emails; over the limit it answers null, and the price is
-   * settled when paying.
+   * settled when paying. A mutation only so it is sent as POST: a query's input goes in the URL,
+   * and URLs end up in the web server's log and in Sentry. It changes nothing.
    */
   membershipStatus: publicProcedure
     .input(z.object({ email: z.string().trim().toLowerCase().email() }))
-    .query(async ({ input, ctx }): Promise<MembershipStatus | null> => {
+    .mutation(async ({ input, ctx }): Promise<MembershipStatus | null> => {
       if (ctx.ip) {
         if (membershipLookups.isOver(ctx.ip)) return null;
         membershipLookups.add(ctx.ip);

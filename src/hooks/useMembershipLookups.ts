@@ -1,3 +1,4 @@
+import { useQueries } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { api } from "~/utils/api";
@@ -29,12 +30,17 @@ export const useMembershipLookups = (emails: string[]): MembershipLookup[] => {
     return () => clearTimeout(timer);
   }, [currentKey]);
 
+  const utils = api.useUtils();
   const toLookUp = [...new Set(settled)].filter(isEmail);
-  const queries = api.useQueries((t) =>
-    toLookUp.map((email) =>
-      t.eventPayment.membershipStatus({ email }, { staleTime: Infinity, retry: false })
-    )
-  );
+  const queries = useQueries({
+    queries: toLookUp.map((email) => ({
+      queryKey: ["membershipStatus", email],
+      // Sent as POST (a mutation on the server), so the email stays out of the URL
+      queryFn: () => utils.client.eventPayment.membershipStatus.mutate({ email }),
+      staleTime: Infinity,
+      retry: false
+    }))
+  });
   const queryByEmail = new Map(toLookUp.map((email, i) => [email, queries[i]]));
 
   return current.map((email): MembershipLookup => {
