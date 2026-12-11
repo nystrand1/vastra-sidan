@@ -134,8 +134,20 @@ and one email per person, not one per bus.
 - Admin trip list: cancelled trips are marked "Inställd".
 
 ## Builder's calls
-- Refunds are made inside the admin request, one at a time. That takes a few seconds for a full
-  bus. Idempotency keys make a repeat click or a retry safe, so there's no background job.
+- Refunds run in a background job, five at a time, not inside the admin request. Apache's
+  `ProxyTimeout` is 60 s and a 12-bus trip has ~600 travellers. The request marks the buses
+  cancelled, releases unpaid holds, sends the push and answers with how many refunds started.
+  Jobs for the same trip run one after another; the emails go out at the end of the first one.
+- Two more admin procedures: `admin.getCancellation` (the dialog's figures and the
+  "Återbetalningar" card, which refetches every 3 s while the job runs) and
+  `admin.retryCancellationRefunds` ("Försök igen"). Running `cancelBus`/`cancelEvent` again
+  still works as a retry too.
+- The refund is `refundSeat`, shared with the traveller's own `cancelBooking`, with the same
+  idempotency key (`cancel-<participantId>-<attempt>`). A traveller cancelling while the admin
+  cancels the bus gets one refund: Stripe rejects the second request because the amount differs.
+- A payment that lands on a cancelled bus is refunded in the webhook itself (a few seats at
+  most), and the payer's summary leaves those seats and their amount out.
+- Emails go out five at a time, for SES's sending rate.
 - Email and push copy, in Swedish, following `EventSignUp` and the existing push copy.
 - A traveller who cancelled themselves before the bus was cancelled keeps their refund minus
   the fee. They aren't topped up.
