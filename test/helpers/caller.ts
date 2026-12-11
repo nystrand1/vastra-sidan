@@ -20,11 +20,11 @@ const sessionFor = (role: Role, user: Partial<AppSession["user"]> = {}): AppSess
   }
 });
 
-const callerWith = (session: AppSession | null) =>
-  createCaller(createInnerTRPCContext({ session, cronKey: null, apolloClient: null }));
+const callerWith = (session: AppSession | null, ip: string | null = null) =>
+  createCaller(createInnerTRPCContext({ session, cronKey: null, apolloClient: null, ip }));
 
-/** An anonymous visitor on the public site. */
-export const publicCaller = () => callerWith(null);
+/** An anonymous visitor on the public site, from `ip` when a test needs a per-address limit. */
+export const publicCaller = ({ ip }: { ip?: string } = {}) => callerWith(null, ip ?? null);
 
 /** A logged-in user without admin rights. */
 export const userCaller = (user?: Partial<AppSession["user"]>) => callerWith(sessionFor(Role.USER, user));
@@ -35,5 +35,10 @@ export const adminCaller = (user?: Partial<AppSession["user"]>) => callerWith(se
 /** The scheduled cron job, authenticated with the cron key. */
 export const cronCaller = ({ wordpress = null }: { wordpress?: typeof apolloClient | null } = {}) =>
   createCaller(
-    createInnerTRPCContext({ session: null, cronKey: process.env.CRON_KEY ?? null, apolloClient: wordpress })
+    createInnerTRPCContext({
+      session: null,
+      cronKey: process.env.CRON_KEY ?? null,
+      apolloClient: wordpress,
+      ip: null
+    })
   );

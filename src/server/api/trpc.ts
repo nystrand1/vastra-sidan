@@ -15,6 +15,7 @@ import { ZodError } from "zod";
 import { env } from "~/env.mjs";
 import { type AppSession, getServerAuthSession } from "~/server/auth";
 import { prisma } from "~/server/db";
+import { clientIp } from "~/server/utils/clientIp";
 import { featureFlags } from "~/utils/featureFlags";
 import { apolloClient } from "../utils/apolloClient";
 import { stripe } from "../stripe";
@@ -31,6 +32,8 @@ type CreateContextOptions = {
   session: AppSession | null;
   cronKey: string | null;
   apolloClient: typeof apolloClient | null;
+  /** The visitor's IP address, or null when there is no request (tests, static generation) */
+  ip: string | null;
 };
 
 /**
@@ -49,7 +52,8 @@ export const createInnerTRPCContext = (opts: CreateContextOptions) => {
     prisma,
     stripe,
     cronKey: opts.cronKey,
-    apolloClient
+    apolloClient,
+    ip: opts.ip
   };
 };
 
@@ -67,7 +71,8 @@ export const createTRPCContext = async (opts: CreateNextContextOptions) => {
   return createInnerTRPCContext({
     session,
     cronKey: cronKey as string,
-    apolloClient
+    apolloClient,
+    ip: clientIp(req)
   });
 };
 
