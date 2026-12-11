@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { adminCaller, publicCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
-import { createEvent, participantInput } from "../helpers/factories";
+import { createCurrentMember, createEvent, participantInput } from "../helpers/factories";
 import { availableSeats, book, bookAndPay } from "../helpers/flows";
 import { createHookedPrisma, publicCallerUsing } from "../helpers/hookedPrisma";
 import { getSentEmails, resetSentEmails } from "../mocks/ses";
@@ -44,7 +44,7 @@ const bookOne = async ({
 describe("transferring a booking", () => {
   it("hands the seat to the new person and replaces the manage token", async () => {
     const { event, busId, participant: p } = await bookOne({
-      overrides: { note: "Glutenfri", member: true }
+      overrides: { note: "Glutenfri", email: (await createCurrentMember()).email }
     });
     const seatsBefore = await availableSeats(event.id, busId);
 
@@ -114,7 +114,7 @@ describe("transferring a booking", () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
     const { consent: _consent, ...input } = participantInput(busId);
-    await adminCaller().admin.addParticipant({ ...input, eventId: event.id });
+    await adminCaller().admin.addParticipant({ ...input, member: false, eventId: event.id });
     const participant = await prisma.participant.findFirstOrThrow({
       where: { email: input.email }
     });
@@ -528,7 +528,7 @@ describe("transfer emails", () => {
   });
 
   it("tells the new holder the seat was bought at member or youth price", async () => {
-    const { participant: p } = await bookOne({ overrides: { member: true } });
+    const { participant: p } = await bookOne({ overrides: { email: (await createCurrentMember()).email } });
     resetSentEmails();
 
     await transfer(p.cancellationToken);

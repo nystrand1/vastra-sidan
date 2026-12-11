@@ -16,6 +16,7 @@ export const createSSRHelper = () =>
       stripe: stripe,
       cronKey: "",
       apolloClient,
+      ip: null
     },
     transformer: superjson // optional - adds superjson serialization
   });

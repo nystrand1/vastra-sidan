@@ -22,6 +22,9 @@ import { getParticipantPrice } from "~/utils/event/getParticipantPrice";
 import { Textarea } from "~/components/ui/textarea";
 import { useAppSession } from "~/utils/authClient";
 import { getTransportLabels, isTrainEvent } from "~/utils/transport";
+import { useMembershipLookups } from "~/hooks/useMembershipLookups";
+import { firstPassengerWithEmail } from "~/utils/event/firstPassengerWithEmail";
+import { MembershipLine } from "./MembershipLine";
 
 const stripePromise = getStripe();
 
@@ -30,7 +33,7 @@ export const AwayGameForm = () => {
   const { query } = useRouter();
   const { id } = query as { id: string };
   const { data: awayGame, isLoading } = api.public.getAwayGame.useQuery({ id: id });
-  const { mutateAsync: createPaymentIntent, data: clientSecret } = api.eventPayment.requestStripePayment.useMutation();
+  const { mutateAsync: createPaymentIntent, data: payment } = api.eventPayment.requestTripPayment.useMutation();
   const { mutate: releasePendingBooking } = api.eventPayment.releasePendingBooking.useMutation();
 
   const firstAvailableBus = awayGame?.buses.find((bus) => bus.availableSeats > 0);
@@ -46,7 +49,6 @@ export const AwayGameForm = () => {
           lastName: user?.lastName ?? '',
           email: user?.email ?? '',
           phone: user?.phone ?? '',
-          member: false,
           youth: false,
           busId: firstAvailableBus?.id ?? '',
           note: '',
@@ -79,12 +81,42 @@ export const AwayGameForm = () => {
   }, [user, form]);
   const formRef = useRef<HTMLFormElement>(null);
 
+  // Member price comes from each passenger's membership, looked up by email. A membership gives
+  // member price to the first passenger with that email only; the server decides the same way.
+  const watched = form.watch('participants');
+  const emails = watched.map((p) => p.email ?? '');
+  const lookups = useMembershipLookups(emails);
+  const firsts = firstPassengerWithEmail(emails);
+  const memberSeat = lookups.map(
+    (lookup, index) => firsts[index] === index && lookup.state === 'known' && lookup.member
+  );
+
+  // "Ungdom" follows a youth membership until the booker sets the box themselves. Keyed by field
+  // id, so removing a passenger doesn't move a choice to the passenger after it.
+  const autoYouth = useRef(new Set<string>());
+  const youthSetByBooker = useRef(new Set<string>());
+  useEffect(() => {
+    passengers.fields.forEach((passengerField, index) => {
+      const lookup = lookups[index];
+      if (firsts[index] !== index || lookup?.state !== 'known') return;
+      if (youthSetByBooker.current.has(passengerField.id)) return;
+      const name = `participants.${index}.youth` as const;
+      if (lookup.youth && !form.getValues(name)) {
+        form.setValue(name, true);
+        autoYouth.current.add(passengerField.id);
+      } else if (!lookup.youth && autoYouth.current.has(passengerField.id)) {
+        form.setValue(name, false);
+        autoYouth.current.delete(passengerField.id);
+      }
+    });
+  });
+
   if (!id) return null
   if (isLoading) return null;
   if (!awayGame) return null;
 
-  const totalPrice = form.watch('participants').reduce((acc, { member, youth }) => {
-    return acc + getParticipantPrice(!!member, !!youth, awayGame);
+  const totalPrice = watched.reduce((acc, { youth }, index) => {
+    return acc + getParticipantPrice(memberSeat[index] ?? false, !!youth, awayGame);
   }, 0);
 
   const handleSubmit = async ({ participants }: z.infer<typeof eventSignupSchema>) => {
@@ -123,17 +155,18 @@ export const AwayGameForm = () => {
 
   return (
     <>
-      {clientSecret && (
-        <Elements key={clientSecret} stripe={stripePromise} options={{ clientSecret, appearance: { theme: 'night' }, locale: 'sv' }}>
+      {payment?.clientSecret && (
+        <Elements key={payment.clientSecret} stripe={stripePromise} options={{ clientSecret: payment.clientSecret, appearance: { theme: 'night' }, locale: 'sv' }}>
           <StripeWidget
             isOpen={modalOpen}
             onClose={() => {
               setModalOpen(false);
               // Give the seats back; paying again creates a new booking
-              releasePendingBooking({ clientSecret });
+              if (payment.clientSecret) releasePendingBooking({ clientSecret: payment.clientSecret });
             }}
-            clientSecret={clientSecret}
-            title={awayGame ? `${awayGame.name}: ${totalPrice} kr` : 'Betalning för bortaresa'}
+            clientSecret={payment.clientSecret}
+            // The server's total: it has the final say on member price
+            title={`${awayGame.name}: ${payment.total} kr`}
             subTitle={`${passengers.fields.length} passagerare`}
           />
         </Elements>
@@ -142,7 +175,7 @@ export const AwayGameForm = () => {
         <CardContent className="pt-4">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSubmit)} ref={formRef} className="space-y-4">
-              {passengers.fields.map((_, index) => {
+              {passengers.fields.map((passengerField, index) => {
                 return (
                   <div key={`passenger-${index}`} className={twMerge("space-y-2", index > 0 ? 'border-t pt-4' : '')}>
                     <div className='flex flex-row justify-between items-center'>
@@ -187,6 +220,10 @@ export const AwayGameForm = () => {
                             <Input placeholder="Email..." {...field} />
                           </FormControl>
                           <FormMessage />
+                          <MembershipLine
+                            lookup={lookups[firsts[index] ?? index] ?? { state: 'idle' }}
+                            sharedWith={firsts[index] !== undefined && firsts[index] !== index ? firsts[index] + 1 : null}
+                          />
                         </FormItem>
                       )}
                     />
@@ -242,29 +279,17 @@ export const AwayGameForm = () => {
                     />
                     <FormField
                       control={form.control}
-                      name={`participants.${index}.member`}
-                      render={({ field }) => (
-                        <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
-                          <FormControl>
-                            <Checkbox onCheckedChange={field.onChange} checked={field.value} />
-                          </FormControl>
-                          <FormMessage />
-                          <div>
-                            <FormLabel>
-                              Medlem
-                            </FormLabel>
-                            <FormMessage />
-                          </div>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
                       name={`participants.${index}.youth`}
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md py-2">
                           <FormControl>
-                            <Checkbox onCheckedChange={field.onChange} checked={field.value} />
+                            <Checkbox
+                              onCheckedChange={(checked) => {
+                                youthSetByBooker.current.add(passengerField.id);
+                                field.onChange(checked);
+                              }}
+                              checked={field.value}
+                            />
                           </FormControl>
                           <div>
                             <FormLabel>
@@ -306,7 +331,6 @@ export const AwayGameForm = () => {
                       lastName: '',
                       email: '',
                       phone: '',
-                      member: false,
                       youth: false,
                       busId: firstAvailableBus?.id ?? '',
                       consent: isTrain,

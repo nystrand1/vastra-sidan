@@ -15,7 +15,7 @@ const bookAsSignedIn = async (
   travellers: ReturnType<typeof participantInput>[],
   eventId: string
 ) => {
-  const clientSecret = await userCaller({ email }).eventPayment.requestStripePayment({
+  const { clientSecret } = await userCaller({ email }).eventPayment.requestTripPayment({
     eventId,
     participants: travellers
   });
@@ -85,7 +85,7 @@ describe("confirmation to a payer who isn't travelling", () => {
   it("sends the summary once when Stripe delivers the payment twice", async () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
-    const clientSecret = await userCaller({ email: payer }).eventPayment.requestStripePayment({
+    const { clientSecret } = await userCaller({ email: payer }).eventPayment.requestTripPayment({
       eventId: event.id,
       participants: [participantInput(busId)]
     });

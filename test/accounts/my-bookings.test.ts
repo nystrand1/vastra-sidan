@@ -91,7 +91,7 @@ describe("Mina bussresor", () => {
   it("lists seats I paid for when I wasn't travelling", async () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
-    const clientSecret = await userCaller({ email: "konto@test.se" }).eventPayment.requestStripePayment({
+    const { clientSecret } = await userCaller({ email: "konto@test.se" }).eventPayment.requestTripPayment({
       eventId: event.id,
       participants: [participantInput(busId), participantInput(busId)]
     });
@@ -258,7 +258,7 @@ describe("Mina bussresor", () => {
   it("lists an admin comp booking as my own seat", async () => {
     const event = await createEvent();
     const { consent: _consent, ...input } = participantInput(event.buses[0]!.id, { email: "ada@x.se" });
-    await adminCaller().admin.addParticipant({ ...input, eventId: event.id });
+    await adminCaller().admin.addParticipant({ ...input, member: false, eventId: event.id });
     const seat = await prisma.participant.findFirstOrThrow({ where: { email: "ada@x.se" } });
 
     const { upcoming } = await trips("ada@x.se");

@@ -61,7 +61,7 @@ describe("who a booking link manages", () => {
   it("shows the first traveller only their own seat when a signed-in user paid", async () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
-    const clientSecret = await userCaller({ email: "konto@test.se" }).eventPayment.requestStripePayment({
+    const { clientSecret } = await userCaller({ email: "konto@test.se" }).eventPayment.requestTripPayment({
       eventId: event.id,
       participants: [participantInput(busId), participantInput(busId)]
     });

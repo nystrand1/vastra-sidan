@@ -20,7 +20,7 @@ export const participantSchema = z.object({
     .refine((x) => x, { message: "Du måste godkänna villkoren" }),
   note: z.string().optional(),
   busId: z.string({ required_error: "Välj buss" }).min(1, { message: "Välj buss" }),
-  member: z.boolean(),
+  // No member tick: member price comes from the passenger's membership (`memberPriceFlags`)
   youth: z.boolean()
 });
 

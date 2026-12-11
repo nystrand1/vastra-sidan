@@ -147,6 +147,12 @@ export const createMemberWith = async ({
   return member;
 };
 
+/** A member with a current REGULAR membership (YOUTH with `youth`), for booking at member price. */
+export const createCurrentMember = async ({ email, youth = false }: { email?: string; youth?: boolean } = {}) => {
+  const season = await createSeason();
+  return createMemberWith({ email, memberships: [{ membership: youth ? season.youth : season.regular }] });
+};
+
 export const createExpiredSeason = () =>
   createSeason({
     name: "Medlemskap 2025",
@@ -278,7 +284,6 @@ export const participantInput = (
     phone: "0709876543",
     consent: true,
     busId,
-    member: false,
     youth: false,
     ...overrides
   };

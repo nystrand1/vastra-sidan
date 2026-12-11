@@ -2,7 +2,13 @@ import { StripePaymentStatus, StripeRefundStatus } from "~/generated/prisma/clie
 import { describe, expect, it } from "vitest";
 import { adminCaller, cronCaller, publicCaller, userCaller } from "../helpers/caller";
 import { prisma } from "../helpers/db";
-import { createEvent, createParticipant, fillSeats, participantInput } from "../helpers/factories";
+import {
+  createCurrentMember,
+  createEvent,
+  createParticipant,
+  fillSeats,
+  participantInput
+} from "../helpers/factories";
 import { availableSeats, book, bookAndPay, expireSeatHolds } from "../helpers/flows";
 import { getSentEmails } from "../mocks/ses";
 import { fakeStripe } from "../mocks/stripe";
@@ -11,14 +17,15 @@ describe("public event booking", () => {
   it("creates the participants and a pending payment priced per traveller", async () => {
     const event = await createEvent();
     const busId = event.buses[0]!.id;
+    const [member, youthMember] = [await createCurrentMember(), await createCurrentMember()];
     const participants = [
       participantInput(busId),
-      participantInput(busId, { member: true }),
+      participantInput(busId, { email: member.email }),
       participantInput(busId, { youth: true }),
-      participantInput(busId, { youth: true, member: true, note: "Allergisk mot nötter" })
+      participantInput(busId, { youth: true, email: youthMember.email, note: "Allergisk mot nötter" })
     ];
 
-    const clientSecret = await publicCaller().eventPayment.requestStripePayment({
+    const { clientSecret } = await publicCaller().eventPayment.requestTripPayment({
       eventId: event.id,
       participants
     });
@@ -59,7 +66,8 @@ describe("public event booking", () => {
   it("confirms the booking and emails every traveller once Stripe confirms the payment", async () => {
     const event = await createEvent({ buses: [{ name: "Buss 1", seats: 10 }] });
     const busId = event.buses[0]!.id;
-    const participants = [participantInput(busId), participantInput(busId, { member: true })];
+    const member = await createCurrentMember();
+    const participants = [participantInput(busId), participantInput(busId, { email: member.email })];
 
     const { paymentIntent, participants: booked } = await bookAndPay(event.id, participants);
 
@@ -108,7 +116,7 @@ describe("public event booking", () => {
     await fillSeats(event.id, busId, 2);
 
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(busId), participantInput(busId)]
       })
@@ -129,7 +137,7 @@ describe("public event booking", () => {
     await fillSeats(event.id, fullBus!.id, 2);
 
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(freeBus!.id), participantInput(fullBus!.id)]
       })
@@ -161,7 +169,7 @@ describe("public event booking", () => {
   it("releases the seat when the payment fails", async () => {
     const event = await createEvent({ buses: [{ name: "Buss 1", seats: 1 }] });
     const busId = event.buses[0]!.id;
-    const clientSecret = await publicCaller().eventPayment.requestStripePayment({
+    const { clientSecret } = await publicCaller().eventPayment.requestTripPayment({
       eventId: event.id,
       participants: [participantInput(busId)]
     });
@@ -175,7 +183,7 @@ describe("public event booking", () => {
 
   it("rejects an unknown event", async () => {
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: "does-not-exist",
         participants: [participantInput("some-bus")]
       })
@@ -187,10 +195,10 @@ describe("public event booking", () => {
     const busId = event.buses[0]!.id;
 
     await expect(
-      publicCaller().eventPayment.requestStripePayment({ eventId: event.id, participants: [] })
+      publicCaller().eventPayment.requestTripPayment({ eventId: event.id, participants: [] })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(busId, { consent: false })]
       })
@@ -201,14 +209,14 @@ describe("public event booking", () => {
   it("holds the seat of a pending booking until the payment completes", async () => {
     const event = await createEvent({ buses: [{ name: "Buss 1", seats: 1 }] });
     const busId = event.buses[0]!.id;
-    await publicCaller().eventPayment.requestStripePayment({
+    await publicCaller().eventPayment.requestTripPayment({
       eventId: event.id,
       participants: [participantInput(busId)]
     });
 
     expect(await availableSeats(event.id, busId)).toBe(0);
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(busId)]
       })
@@ -284,7 +292,7 @@ describe("public event booking", () => {
 
     await expect(cronCaller().cron.releaseExpiredSeatHolds()).resolves.toEqual({ released: 0 });
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(busId)]
       })
@@ -304,7 +312,7 @@ describe("public event booking", () => {
 
     await expect(cronCaller().cron.releaseExpiredSeatHolds()).resolves.toEqual({ released: 0 });
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(busId)]
       })
@@ -338,7 +346,7 @@ describe("public event booking", () => {
     await fillSeats(otherEvent.id, otherBusId, 1);
 
     await expect(
-      publicCaller().eventPayment.requestStripePayment({
+      publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(otherBusId)]
       })
@@ -350,7 +358,7 @@ describe("public event booking", () => {
     const busId = event.buses[0]!.id;
 
     for (const email of ["Anna@Test.se", "anna@test.se", "ANNA@TEST.SE"]) {
-      await publicCaller().eventPayment.requestStripePayment({
+      await publicCaller().eventPayment.requestTripPayment({
         eventId: event.id,
         participants: [participantInput(busId, { email })]
       });
@@ -363,7 +371,7 @@ describe("public event booking", () => {
 describe("admin: add participant", () => {
   const adminInput = (eventId: string, busId: string) => {
     const { consent: _consent, ...input } = participantInput(busId);
-    return { ...input, eventId };
+    return { ...input, member: false, eventId };
   };
 
   it("is only available to admins", async () => {
