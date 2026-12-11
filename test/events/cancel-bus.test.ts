@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import { adminCaller, publicCaller, userCaller } from "../helpers/caller";
 import { settleCancellations } from "../helpers/cancellation";
 import { prisma } from "../helpers/db";
-import { createEvent, participantInput } from "../helpers/factories";
+import { createEvent, createPushDevice, createUser, participantInput } from "../helpers/factories";
 import { book, bookAndPay } from "../helpers/flows";
+import { settlePushes } from "../helpers/push";
+import { getPushRequests } from "../mocks/pushService";
 import { server } from "../mocks/server";
 import { fakeStripe } from "../mocks/stripe";
 
@@ -451,5 +453,64 @@ describe("cancelling a trip", () => {
       (await prisma.bus.findMany({ where: { eventId: event.id } })).map((b) => b.cancelledAt)
     ).toEqual([expect.any(Date), expect.any(Date)]);
     expect(fakeStripe.refunds()).toHaveLength(2);
+  });
+});
+
+describe("the push when cancelling", () => {
+  const travellerWithPhone = async (eventId: string, busId: string, email: string) => {
+    const { user } = await createUser({ email });
+    const device = await createPushDevice({ userId: user.id });
+    await bookAndPay(eventId, [participantInput(busId, { email })]);
+    return device;
+  };
+
+  it("reaches the bus's travellers once, although their refunds then start", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 10 },
+        { name: "Buss 2", seats: 10 }
+      ]
+    });
+    const [bus1, bus2] = event.buses;
+    const onBus1 = await travellerWithPhone(event.id, bus1!.id, "ett@test.se");
+    await travellerWithPhone(event.id, bus2!.id, "tva@test.se");
+
+    await cancelBus(bus1!.id, "För få anmälda");
+    await cancelBus(bus1!.id);
+    await settleCancellations();
+    await settlePushes();
+
+    expect(await prisma.pushMessage.findMany({ where: { kind: "TRIP_CANCELLED" } })).toMatchObject([
+      {
+        onceKey: `bus-cancelled:${bus1!.id}`,
+        title: `Buss 1 till ${event.name} är inställd`,
+        body: "För få anmälda. Alla som har betalat får tillbaka hela beloppet.",
+        eventId: event.id,
+        busId: bus1!.id,
+        url: "/mina-bussresor?utm_source=push&utm_campaign=trip_cancelled"
+      }
+    ]);
+    expect(getPushRequests().map((r) => r.endpoint)).toEqual([onBus1.endpoint]);
+  });
+
+  it("sends one push for a whole trip, not one per bus", async () => {
+    const event = await createEvent({
+      buses: [
+        { name: "Buss 1", seats: 10 },
+        { name: "Buss 2", seats: 10 }
+      ]
+    });
+    const [bus1, bus2] = event.buses;
+    await travellerWithPhone(event.id, bus1!.id, "ett@test.se");
+    await travellerWithPhone(event.id, bus2!.id, "tva@test.se");
+
+    await cancelEvent(event.id);
+    await settleCancellations();
+    await settlePushes();
+
+    expect(await prisma.pushMessage.findMany({ where: { kind: "TRIP_CANCELLED" } })).toMatchObject([
+      { onceKey: `trip-cancelled:${event.id}`, title: `Resan till ${event.name} är inställd` }
+    ]);
+    expect(getPushRequests()).toHaveLength(2);
   });
 });

@@ -32,8 +32,8 @@ export const announceSyncedTrips = async (
   now = new Date()
 ): Promise<void> => {
   const events = await prisma.vastraEvent.findMany({
-    where: { id: { in: eventIds }, active: true, date: { gt: now } },
-    include: { buses: { orderBy: { name: "asc" } } }
+    where: { id: { in: eventIds }, active: true, cancelledAt: null, date: { gt: now } },
+    include: { buses: { where: { cancelledAt: null }, orderBy: { name: "asc" } } }
   });
 
   for (const event of events) {

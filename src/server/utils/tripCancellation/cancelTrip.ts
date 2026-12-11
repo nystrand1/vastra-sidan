@@ -4,6 +4,8 @@ import { TRPCError } from "@trpc/server";
 import type Stripe from "stripe";
 import { cancelPendingPayment } from "~/server/utils/busCapacity";
 import { participantRefundState } from "~/server/utils/refunds";
+import { tripCancelledCopy } from "~/server/utils/push/copy";
+import { sendPush } from "~/server/utils/push/send";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { refundSeat } from "./refundSeat";
 import { type SeatToRefund, seatsToRefund } from "./seatsToRefund";
@@ -132,6 +134,50 @@ const markCancelled = (prisma: PrismaClient, target: CancelTarget, reason: strin
   );
 
 /**
+ * Tells the travellers with notifications on: one push for the whole trip, or one per bus this
+ * call cancelled. Sent before the refunds start, because the trip audience leaves out seats with
+ * a refund on its way. A failure is reported, never stops the cancellation.
+ */
+const pushCancellation = async (
+  prisma: PrismaClient,
+  marked: Awaited<ReturnType<typeof markCancelled>>,
+  reason: string | null
+) => {
+  const { event, newlyCancelled, tripNewlyCancelled } = marked;
+  const common = {
+    kind: "TRIP_CANCELLED" as const,
+    path: "/mina-bussresor",
+    urgency: "high" as const,
+    eventId: event.id
+  };
+  const pushes = tripNewlyCancelled
+    ? [
+        {
+          ...common,
+          onceKey: `trip-cancelled:${event.id}`,
+          ...tripCancelledCopy(event, null, reason),
+          audience: { type: "trip" as const, eventId: event.id },
+          audienceLabel: `Resenärer: ${event.name}`
+        }
+      ]
+    : newlyCancelled.map((bus) => ({
+        ...common,
+        onceKey: `bus-cancelled:${bus.id}`,
+        ...tripCancelledCopy(event, bus.name, reason),
+        audience: { type: "trip" as const, eventId: event.id, busId: bus.id },
+        audienceLabel: `Resenärer: ${event.name}, ${bus.name}`,
+        busId: bus.id
+      }));
+  for (const push of pushes) {
+    try {
+      await sendPush(prisma, push);
+    } catch (error) {
+      captureException(error);
+    }
+  }
+};
+
+/**
  * Cancels the unpaid bookings holding seats on the buses, so they can't be paid any more. One the
  * customer is paying right now can't be cancelled: if it's paid, the webhook refunds it.
  */
@@ -180,8 +226,10 @@ export const cancelTrip = async (
   target: CancelTarget,
   reason: string | null
 ): Promise<{ toRefund: number }> => {
-  const { event, busIds } = await markCancelled(ctx.prisma, target, reason);
+  const marked = await markCancelled(ctx.prisma, target, reason);
+  const { event, busIds } = marked;
   await revalidatePages(awayGamePaths([event.id]));
+  await pushCancellation(ctx.prisma, marked, reason);
 
   await releaseHolds(ctx, busIds);
 
