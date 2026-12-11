@@ -116,21 +116,15 @@ export default function Home() {
                           })}
                         </p>
                       </div>
-                      {!event.cancelled && (
-                        <Progressbar
-                          label="Antal anmälda"
-                          maxValue={event.maxSeats}
-                          currentValue={event.bookedSeats}
-                        />
-                      )}
+                      <Progressbar
+                        label="Antal anmälda"
+                        maxValue={event.maxSeats}
+                        currentValue={event.bookedSeats}
+                      />
                       <Link prefetch={false} href={`${PATHS.awayGames}${event.id}`}>
                         {expired ? (
                           <Button disabled className="w-full">
                             {transport.departed}
-                          </Button>
-                        ) : event.cancelled ? (
-                          <Button disabled className="w-full">
-                            Inställd
                           </Button>
                         ) : full ? (
                           <Button disabled className="w-full">

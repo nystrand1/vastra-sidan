@@ -17,7 +17,9 @@ export const getStartPage = async () => {
           date: {
             gte: subHours(new Date(), 0.5) // Show event for an additional 30 minutes
           },
-          active: true
+          active: true,
+          // The start page only advertises trips that can be booked; /bortaresor says "Inställd"
+          cancelledAt: null
         },
         orderBy: {
           date: "asc"

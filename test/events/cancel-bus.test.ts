@@ -759,6 +759,21 @@ describe("the public trip pages", () => {
     expect(trips.find((t) => t.id === event.id)).toMatchObject({ maxSeats: 20, bookedSeats: 0 });
   });
 
+  it("leave a cancelled trip off the start page", async () => {
+    server.use(
+      http.post("http://wordpress.test/graphql", () =>
+        HttpResponse.json({ data: { newsPosts: { nodes: [] } } })
+      )
+    );
+    const running = await createEvent();
+    const cancelled = await createEvent();
+    await cancelEvent(cancelled.id, "Matchen är flyttad");
+
+    const { upcomingEvents } = await publicCaller().public.getStartPage();
+
+    expect(upcomingEvents.map((e) => e.id)).toEqual([running.id]);
+  });
+
   it("show a cancelled bus with no free seats", async () => {
     const event = await createEvent({
       buses: [

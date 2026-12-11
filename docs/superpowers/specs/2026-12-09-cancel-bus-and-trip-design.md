@@ -123,6 +123,8 @@ and one email per person, not one per bus.
   cancelled bus shows as "Inställd" and can't be picked.
 - `/bortaresor`: a cancelled trip stays in the list marked "Inställd" until its date passes.
   Cancelled buses don't count toward the trip's seats.
+- Start page: a cancelled trip isn't listed under "Kommande bortaresor" (your call, after
+  review). Cancelled buses don't count toward a listed trip's seats.
 - `/mina-bussresor` and the manage-booking page show a cancelled seat as "Inställd", with the
   refund on its way or done.
 - Webhook: if a payment succeeds for seats on a cancelled bus (someone paying the moment it was
