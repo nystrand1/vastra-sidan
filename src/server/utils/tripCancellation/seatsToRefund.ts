@@ -1,4 +1,4 @@
-import { type PrismaClient, StripePaymentStatus } from "~/generated/prisma/client";
+import { type Prisma, type PrismaClient, StripePaymentStatus } from "~/generated/prisma/client";
 import { getParticipantCost } from "~/server/utils/event";
 import { participantRefundState } from "~/server/utils/refunds";
 
@@ -16,7 +16,66 @@ export type SeatToRefund = {
   originalBuyerEmail: string | null;
 };
 
+/** Which seats: those on the given buses, or the given travellers. */
+export type SeatScope = { busIds: string[] } | { participantIds: string[] };
+
 const succeeded = { status: StripePaymentStatus.SUCCEEDED };
+
+const seatInclude = {
+  event: true,
+  bus: { select: { id: true, name: true, cancelledAt: true, cancelReason: true } },
+  stripeRefunds: { select: { stripeRefundId: true, status: true, createdAt: true } },
+  stripePayments: {
+    where: succeeded,
+    select: { id: true, stripePaymentId: true, payerEmail: true, amount: true },
+    take: 1
+  },
+  transfers: {
+    select: { fromEmail: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: 1
+  }
+} satisfies Prisma.ParticipantInclude;
+
+export type PaidSeatRow = Prisma.ParticipantGetPayload<{ include: typeof seatInclude }>;
+
+/** The paid seats in scope that also match `where`, oldest booking first. */
+export const paidSeatRows = (
+  prisma: PrismaClient,
+  scope: SeatScope,
+  where: Prisma.ParticipantWhereInput = {}
+): Promise<PaidSeatRow[]> =>
+  prisma.participant.findMany({
+    where: {
+      ...("busIds" in scope ? { busId: { in: scope.busIds } } : { id: { in: scope.participantIds } }),
+      ...where,
+      stripePayments: { some: succeeded }
+    },
+    include: seatInclude,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+  });
+
+/** The seat as its refund and its email need it; null without a payment or a bus. */
+export const toSeat = (participant: PaidSeatRow): SeatToRefund | null => {
+  const [payment] = participant.stripePayments;
+  if (!payment || !participant.busId) return null;
+  // payAmount is in SEK (older bookings may lack it)
+  const price = participant.payAmount ?? getParticipantCost(participant, participant.event);
+  return {
+    participantId: participant.id,
+    name: participant.name,
+    email: participant.email,
+    busId: participant.busId,
+    amount: payment.amount <= 0 ? 0 : Math.round(price * 100),
+    attempt: participantRefundState(participant.stripeRefunds).failedAttempts,
+    payment: {
+      id: payment.id,
+      stripePaymentId: payment.stripePaymentId,
+      payerEmail: payment.payerEmail
+    },
+    originalBuyerEmail: participant.transfers[0]?.fromEmail ?? null
+  };
+};
 
 /**
  * The paid seats on the given buses (or the given travellers) that still have money to get back:
@@ -24,56 +83,10 @@ const succeeded = { status: StripePaymentStatus.SUCCEEDED };
  */
 export const seatsToRefund = async (
   prisma: PrismaClient,
-  where: { busIds: string[] } | { participantIds: string[] }
-): Promise<SeatToRefund[]> => {
-  const participants = await prisma.participant.findMany({
-    where: {
-      ...("busIds" in where
-        ? { busId: { in: where.busIds } }
-        : { id: { in: where.participantIds } }),
-      cancellationDate: null,
-      stripePayments: { some: succeeded }
-    },
-    include: {
-      event: true,
-      stripeRefunds: { select: { stripeRefundId: true, status: true } },
-      stripePayments: {
-        where: succeeded,
-        select: { id: true, stripePaymentId: true, payerEmail: true, amount: true },
-        take: 1
-      },
-      transfers: {
-        select: { fromEmail: true },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        take: 1
-      }
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+  scope: SeatScope
+): Promise<SeatToRefund[]> =>
+  (await paidSeatRows(prisma, scope, { cancellationDate: null })).flatMap((participant) => {
+    const { refunded, pending } = participantRefundState(participant.stripeRefunds);
+    const seat = refunded || pending ? null : toSeat(participant);
+    return seat ? [seat] : [];
   });
-
-  return participants.flatMap((participant) => {
-    const [payment] = participant.stripePayments;
-    const refundState = participantRefundState(participant.stripeRefunds);
-    if (!payment || !participant.busId || refundState.refunded || refundState.pending) {
-      return [];
-    }
-    // payAmount is in SEK (older bookings may lack it)
-    const price = participant.payAmount ?? getParticipantCost(participant, participant.event);
-    return [
-      {
-        participantId: participant.id,
-        name: participant.name,
-        email: participant.email,
-        busId: participant.busId,
-        amount: payment.amount <= 0 ? 0 : Math.round(price * 100),
-        attempt: refundState.failedAttempts,
-        payment: {
-          id: payment.id,
-          stripePaymentId: payment.stripePaymentId,
-          payerEmail: payment.payerEmail
-        },
-        originalBuyerEmail: participant.transfers[0]?.fromEmail ?? null
-      }
-    ];
-  });
-};

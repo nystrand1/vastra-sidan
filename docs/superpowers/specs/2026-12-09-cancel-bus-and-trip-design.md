@@ -137,7 +137,10 @@ and one email per person, not one per bus.
 - Refunds run in a background job, five at a time, not inside the admin request. Apache's
   `ProxyTimeout` is 60 s and a 12-bus trip has ~600 travellers. The request marks the buses
   cancelled, releases unpaid holds, sends the push and answers with how many refunds started.
-  Jobs for the same trip run one after another; the emails go out at the end of the first one.
+  Jobs for the same trip run one after another. Each job first emails everyone on the cancelled
+  buses not told yet (`Participant.cancelNoticeSentAt`, set after the email), then refunds who
+  isn't refunded yet. So a retry, or cancelling again, makes up for a job cut short by a restart.
+  The emails go before the refunds: seconds instead of minutes for a full trip.
 - Two more admin procedures: `admin.getCancellation` (the dialog's figures and the
   "Återbetalningar" card, which refetches every 3 s while the job runs) and
   `admin.retryCancellationRefunds` ("Försök igen"). Running `cancelBus`/`cancelEvent` again
@@ -148,6 +151,8 @@ and one email per person, not one per bus.
 - A payment that lands on a cancelled bus is refunded in the webhook itself (a few seats at
   most), and the payer's summary leaves those seats and their amount out.
 - Emails go out five at a time, for SES's sending rate.
+- A traveller who had cancelled themselves before the bus was cancelled gets no email and keeps
+  seeing their own cancellation ("Avbokad"), not "Inställd. Du får tillbaka hela beloppet."
 - Email and push copy, in Swedish, following `EventSignUp` and the existing push copy.
 - A traveller who cancelled themselves before the bus was cancelled keeps their refund minus
   the fee. They aren't topped up.

@@ -241,27 +241,30 @@ model Bus {
 }
 
 model Participant {
-  id                String                @id @default(cuid())
-  createdAt         DateTime              @default(now())
-  updatedAt         DateTime              @updatedAt
-  name              String
-  email             String
-  phone             String
-  note              String?               @db.Text
-  event             VastraEvent           @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  eventId           String
-  bus               Bus?                  @relation(fields: [busId], references: [id])
-  busId             String?
-  cancellationToken String?               @unique @default(uuid())
-  cancellationDate  DateTime?
-  payAmount         Float?
-  checkedIn         Boolean               @default(false)
-  member            Boolean               @default(false)
-  youth             Boolean               @default(false)
-  userEmail         String?
-  stripePayments    StripePayment[]
-  stripeRefunds     StripeRefund[]
-  transfers         ParticipantTransfer[]
+  id                 String                @id @default(cuid())
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  name               String
+  email              String
+  phone              String
+  note               String?               @db.Text
+  event              VastraEvent           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId            String
+  bus                Bus?                  @relation(fields: [busId], references: [id])
+  busId              String?
+  cancellationToken  String?               @unique @default(uuid())
+  /// When this seat's travellers were emailed that an admin cancelled its bus or trip. Set after
+  /// the email, so a cancellation job lost to a restart is emailed by the next retry.
+  cancelNoticeSentAt DateTime?
+  cancellationDate   DateTime?
+  payAmount          Float?
+  checkedIn          Boolean               @default(false)
+  member             Boolean               @default(false)
+  youth              Boolean               @default(false)
+  userEmail          String?
+  stripePayments     StripePayment[]
+  stripeRefunds      StripeRefund[]
+  transfers          ParticipantTransfer[]
 
   @@index([eventId])
   @@index([busId])

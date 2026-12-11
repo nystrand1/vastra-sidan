@@ -50,18 +50,18 @@ export default function AwaygamesPage() {
                     <p className="text-sm">Pris ungdom medlem: {game.youthMemberPrice} kr</p>
                     <p className="text-sm">Pris ungdom icke medlem: {game.youthPrice} kr</p>
                   </div>
-                  {!game.cancelledAt && (
+                  {!game.cancelled && (
                     <Progressbar
                       label="Antal anmälda"
                       maxValue={game.maxSeats}
                       currentValue={game.bookedSeats}
                     />
                   )}
-                  {!gameExpired && game.cancelledAt && <Button disabled>Inställd</Button>}
-                  {!gameExpired && !game.cancelledAt && game.bookedSeats < game.maxSeats && (
+                  {!gameExpired && game.cancelled && <Button disabled>Inställd</Button>}
+                  {!gameExpired && !game.cancelled && game.bookedSeats < game.maxSeats && (
                     <Button>Till anmälan</Button>
                   )}
-                  {!gameExpired && !game.cancelledAt && game.bookedSeats >= game.maxSeats && (
+                  {!gameExpired && !game.cancelled && game.bookedSeats >= game.maxSeats && (
                     <Button disabled>Fullbokat</Button>
                   )}
                   {gameExpired && (

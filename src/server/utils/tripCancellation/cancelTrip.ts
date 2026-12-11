@@ -3,13 +3,13 @@ import { captureException } from "@sentry/nextjs";
 import { TRPCError } from "@trpc/server";
 import type Stripe from "stripe";
 import { cancelPendingPayment } from "~/server/utils/busCapacity";
-import { sendTripCancelledEmails } from "~/server/utils/email/sendTripCancelledEmails";
 import { participantRefundState } from "~/server/utils/refunds";
 import { tripCancelledCopy } from "~/server/utils/push/copy";
 import { sendPush } from "~/server/utils/push/send";
 import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { inParallel } from "./inParallel";
 import { refundSeat } from "./refundSeat";
+import { sendCancellationNotices } from "./sendCancellationNotices";
 import { type SeatToRefund, seatsToRefund } from "./seatsToRefund";
 
 type Ctx = { prisma: PrismaClient; stripe: Stripe };
@@ -50,6 +50,23 @@ const startJob = (eventId: string, job: () => Promise<void>) => {
     if (jobs.get(eventId) === run) jobs.delete(eventId);
   });
 };
+
+/**
+ * In the background: emails everyone on the buses who hasn't been told yet, then refunds whoever
+ * isn't refunded yet. Both are recorded per seat, so running it again (a retry, or cancelling
+ * again) makes up for a run that was cut short by a restart.
+ */
+const startCancellationJob = (prisma: PrismaClient, eventId: string, busIds: string[]) =>
+  startJob(eventId, async () => {
+    // Emails first: they take seconds, a full trip's refunds take minutes
+    try {
+      await sendCancellationNotices(prisma, { busIds });
+    } catch (error) {
+      captureException(error, { extra: { eventId } });
+    }
+    await refundSeats(prisma, await seatsToRefund(prisma, { busIds }));
+    await revalidatePages(awayGamePaths([eventId]));
+  });
 
 /** Refunds the seats, a few at a time. A failure is recorded per seat; the admin retries. */
 const refundSeats = (prisma: PrismaClient, seats: SeatToRefund[]) =>
@@ -228,24 +245,7 @@ export const cancelTrip = async (
   await releaseHolds(ctx, busIds);
 
   const toRefund = (await seatsToRefund(ctx.prisma, { busIds })).length;
-  startJob(event.id, async () => {
-    const seats = await seatsToRefund(ctx.prisma, { busIds });
-    await refundSeats(ctx.prisma, seats);
-    // Once, for the buses this call cancelled, whatever came of the refunds: the copy says the
-    // money will come back, and a refund that failed is retried by an admin
-    const newlyCancelled = new Map(marked.newlyCancelled.map((bus) => [bus.id, bus.name]));
-    await sendTripCancelledEmails(
-      seats.filter((seat) => newlyCancelled.has(seat.busId)),
-      {
-        eventName: event.name,
-        eventDate: event.date,
-        busNames: newlyCancelled,
-        wholeTrip: "eventId" in target,
-        reason
-      }
-    );
-    await revalidatePages(awayGamePaths([event.id]));
-  });
+  startCancellationJob(ctx.prisma, event.id, busIds);
   return { toRefund };
 };
 
@@ -266,7 +266,10 @@ const findTrip = async (prisma: PrismaClient, eventId: string) => {
   return event;
 };
 
-/** "Försök igen": asks again for the refunds that failed, or never started, on a trip's cancelled buses. */
+/**
+ * "Försök igen": on a trip's cancelled buses, emails whoever wasn't told and asks again for the
+ * refunds that failed or never started.
+ */
 export const retryCancellationRefunds = async (
   ctx: Ctx,
   eventId: string
@@ -275,10 +278,7 @@ export const retryCancellationRefunds = async (
   if (busIds.length === 0) return { toRefund: 0 };
 
   const toRefund = (await seatsToRefund(ctx.prisma, { busIds })).length;
-  startJob(eventId, async () => {
-    await refundSeats(ctx.prisma, await seatsToRefund(ctx.prisma, { busIds }));
-    await revalidatePages(awayGamePaths([eventId]));
-  });
+  startCancellationJob(ctx.prisma, eventId, busIds);
   return { toRefund };
 };
 

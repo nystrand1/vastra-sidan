@@ -1,7 +1,7 @@
 import { featureFlags } from "~/utils/featureFlags";
 import { getMemberCount } from "../member/getMemberCount";
 import { prisma } from "~/server/db";
-import { busesWithBookedSeats } from "~/server/utils/busCapacity";
+import { busesWithBookedSeats, tripSeatSummary } from "~/server/utils/busCapacity";
 import { isToday, subHours } from "date-fns";
 import { apolloClient } from "../apolloClient";
 import { GetNewsDocument } from "~/types/wordpresstypes/graphql";
@@ -117,11 +117,7 @@ export const getStartPage = async () => {
     upcomingEvents:
       upcomingEvents?.map((event) => ({
         ...event,
-        maxSeats: event.buses.reduce((acc, bus) => acc + bus.seats, 0),
-        bookedSeats: event.buses.reduce(
-          (acc, bus) => acc + bus._count.passengers,
-          0
-        )
+        ...tripSeatSummary(event)
       })) ?? []
   };
 };

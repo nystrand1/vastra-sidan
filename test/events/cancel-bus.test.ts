@@ -12,6 +12,7 @@ import { getPushRequests } from "../mocks/pushService";
 import { getSentEmails } from "../mocks/ses";
 import { server } from "../mocks/server";
 import { fakeStripe } from "../mocks/stripe";
+import { tripSeatSummary } from "~/server/utils/busCapacity";
 
 const CANCELLED = "Bussen är inställd";
 
@@ -638,6 +639,29 @@ describe("the emails when cancelling", () => {
     expect(cancelEmails()).toHaveLength(1);
   });
 
+  it("emails the travellers on retry when the first run never got to it", async () => {
+    // The bus was marked cancelled, but the app restarted before its background job ran
+    const { event, bus1, traveller } = await tripWithTraveller();
+    await markBusCancelled(bus1.id);
+
+    await adminCaller().admin.retryCancellationRefunds({ eventId: event.id });
+    await settleCancellations();
+
+    expect(emailTo(traveller.email).subject).toBe(`Buss 1 till ${event.name} är inställd`);
+    expect(fakeStripe.refunds()).toHaveLength(1);
+  });
+
+  it("doesn't email a traveller who had already cancelled themselves", async () => {
+    const { bus1, traveller, paymentIntent } = await tripWithTraveller();
+    await fakeStripe.settleCharge(paymentIntent.id, { fee: 1500 });
+    await publicCaller().eventPayment.cancelBooking({ token: traveller.cancellationToken! });
+
+    await cancelBus(bus1.id);
+    await settleCancellations();
+
+    expect(cancelEmails()).toEqual([]);
+  });
+
   it("emails a traveller whose refund Stripe refused: the money will still come back", async () => {
     const { bus1, traveller } = await tripWithTraveller();
     refuseNextRefund();
@@ -705,6 +729,22 @@ describe("a payment that lands after cancelling", () => {
 });
 
 describe("the public trip pages", () => {
+  it("sum up a trip's seats without its cancelled buses, for the start page too", () => {
+    const bus = (seats: number, passengers: number, cancelledAt: Date | null) => ({
+      seats,
+      cancelledAt,
+      _count: { passengers }
+    });
+    const cancelledAt = new Date();
+
+    expect(
+      tripSeatSummary({ cancelledAt: null, buses: [bus(50, 3, cancelledAt), bus(20, 20, null)] })
+    ).toMatchObject({ cancelled: false, maxSeats: 20, bookedSeats: 20 });
+    expect(
+      tripSeatSummary({ cancelledAt, buses: [bus(50, 3, cancelledAt), bus(20, 20, cancelledAt)] })
+    ).toMatchObject({ cancelled: true });
+  });
+
   it("leave a cancelled bus's seats out of the trip's total", async () => {
     const event = await createEvent({
       buses: [

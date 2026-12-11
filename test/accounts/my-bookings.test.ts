@@ -442,3 +442,24 @@ describe("a cancelled bus in Mina bussresor", () => {
     });
   });
 });
+
+describe("a traveller who cancelled before the bus was cancelled", () => {
+  it("still sees their own cancellation, not a full refund", async () => {
+    const event = await createEvent();
+    const busId = event.buses[0]!.id;
+    const { paymentIntent, participants } = await bookAndPay(event.id, [
+      participantInput(busId, { email: "a@x.se" })
+    ]);
+    await fakeStripe.settleCharge(paymentIntent.id, { fee: 1500 });
+    await publicCaller().eventPayment.cancelBooking({ token: participants[0]!.cancellationToken! });
+
+    await adminCaller().admin.cancelBus({ busId });
+
+    const { upcoming } = await trips("a@x.se");
+    expect(upcoming[0]!.seats[0]).toMatchObject({
+      busCancelled: false,
+      cancelReason: null,
+      refundPending: true
+    });
+  });
+});

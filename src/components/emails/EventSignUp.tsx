@@ -71,7 +71,8 @@ const mockParticipant: EventSignUpProps["participant"] = {
   note: "Testnote",
   busId: "testbus",
   event: mockEvent,
-  checkedIn: false
+  checkedIn: false,
+  cancelNoticeSentAt: null
 };
 
 // VERCEL_URL on Vercel previews, WEBSITE_URL on EC2

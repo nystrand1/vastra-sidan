@@ -20,7 +20,9 @@ import { getParticipantCost, isEventCancelable } from "~/server/utils/event";
 import { checkRefundStatus } from "~/server/utils/payment";
 import {
   BUS_CANCELLED_MESSAGE,
-  isBusCancelled
+  busCancelledAt,
+  isBusCancelled,
+  wasBookedWhenCancelled
 } from "~/server/utils/tripCancellation/isCancelled";
 import { refundSeat } from "~/server/utils/tripCancellation/refundSeat";
 import { participantRefundState } from "~/server/utils/refunds";
@@ -82,9 +84,12 @@ const calculateCost = (
 export const participantFormatter = (
   participant: ParticipantWithParticipants["stripePayments"][number]["participants"][number]
 ) => {
-  // An admin cancelled the bus or the whole trip: the seat is refunded in full
-  const busCancelled = isBusCancelled(participant.bus, participant.event);
-  const isCancelable = isEventCancelable(participant.event.date) && !busCancelled;
+  // An admin cancelled the bus or the whole trip while the seat was booked: it's refunded in full.
+  // A seat the traveller had cancelled before keeps showing their own cancellation.
+  const cancelledAt = busCancelledAt(participant.bus, participant.event);
+  const busCancelled = !!cancelledAt && wasBookedWhenCancelled(participant, cancelledAt);
+  const isCancelable =
+    isEventCancelable(participant.event.date) && !isBusCancelled(participant.bus, participant.event);
   const refundState = participantRefundState(participant.stripeRefunds);
   const hasCancelled = refundState.refunded;
   // Cancelled, but Stripe hasn't confirmed the refund yet

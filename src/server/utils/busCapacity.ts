@@ -74,6 +74,22 @@ export const busesWithBookedSeats = () => ({
 });
 
 /**
+ * A trip's seats for the public lists (/bortaresor and the start page): a cancelled bus neither
+ * offers seats nor counts its (refunded) travellers.
+ */
+export const tripSeatSummary = (event: {
+  cancelledAt: Date | null;
+  buses: { seats: number; cancelledAt: Date | null; _count: { passengers: number } }[];
+}) => {
+  const running = event.buses.filter((bus) => !bus.cancelledAt);
+  return {
+    cancelled: !!event.cancelledAt,
+    maxSeats: running.reduce((sum, bus) => sum + bus.seats, 0),
+    bookedSeats: running.reduce((sum, bus) => sum + bus._count.passengers, 0)
+  };
+};
+
+/**
  * Locks the given buses of an event until the transaction ends and returns
  * them with their free seats. Check capacity and create the seat-holding
  * participants in the same transaction, so two bookings can't both take the

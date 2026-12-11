@@ -7,7 +7,7 @@ import {
   publicProcedure
 } from "~/server/api/trpc";
 import { toUTCDate } from "~/server/utils/helpers";
-import { busesWithBookedSeats } from "~/server/utils/busCapacity";
+import { busesWithBookedSeats, tripSeatSummary } from "~/server/utils/busCapacity";
 import { getStartPage } from "~/server/utils/public/getStartPage";
 import { getSeasonOverview } from "~/server/utils/seasonOverview";
 import { getTicketOverview } from "~/server/utils/ticketOverview";
@@ -27,15 +27,10 @@ export const publicRouter = createTRPCRouter({
         date: "asc"
       }
     });
-    const eventWithParticiantCount = res.map((event) => {
-      // A cancelled bus neither offers seats nor counts its (refunded) travellers
-      const running = event.buses.filter((bus) => !bus.cancelledAt);
-      return {
-        ...event,
-        maxSeats: running.reduce((acc, bus) => acc + bus.seats, 0),
-        bookedSeats: running.reduce((acc, bus) => acc + bus._count.passengers, 0)
-      };
-    });
+    const eventWithParticiantCount = res.map((event) => ({
+      ...event,
+      ...tripSeatSummary(event)
+    }));
 
     return eventWithParticiantCount;
   }),

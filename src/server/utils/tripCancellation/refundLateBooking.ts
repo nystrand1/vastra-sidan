@@ -1,11 +1,9 @@
 import type { PrismaClient } from "~/generated/prisma/client";
 import { captureException } from "@sentry/nextjs";
-import { sendTripCancelledEmails } from "~/server/utils/email/sendTripCancelledEmails";
 import { isBusCancelled } from "./isCancelled";
 import { refundSeat } from "./refundSeat";
 import { seatsToRefund } from "./seatsToRefund";
-
-type Cancellable = { cancelledAt: Date | null; cancelReason: string | null };
+import { sendCancellationNotices } from "./sendCancellationNotices";
 
 /**
  * A payment that was already being processed when its bus was cancelled can't be stopped, and
@@ -18,8 +16,8 @@ export const refundLateBooking = async (
   prisma: PrismaClient,
   participants: {
     id: string;
-    bus: ({ id: string; name: string } & Cancellable) | null;
-    event: { name: string; date: Date } & Cancellable;
+    bus: { cancelledAt: Date | null } | null;
+    event: { cancelledAt: Date | null };
   }[]
 ): Promise<Set<string>> => {
   const late = participants.filter((p) => isBusCancelled(p.bus, p.event));
@@ -39,25 +37,6 @@ export const refundLateBooking = async (
     }
   }
 
-  // One email per cancelled bus, or one for the whole trip
-  const byBus = new Map<string, typeof late>();
-  for (const p of late) {
-    const key = p.event.cancelledAt ? "trip" : p.bus!.id;
-    byBus.set(key, [...(byBus.get(key) ?? []), p]);
-  }
-  for (const [key, group] of byBus) {
-    const { event, bus } = group[0]!;
-    const ids = new Set(group.map((p) => p.id));
-    await sendTripCancelledEmails(
-      seats.filter((seat) => ids.has(seat.participantId)),
-      {
-        eventName: event.name,
-        eventDate: event.date,
-        busNames: new Map(bus ? [[bus.id, bus.name]] : []),
-        wholeTrip: key === "trip",
-        reason: (key === "trip" ? event.cancelReason : bus?.cancelReason) ?? null
-      }
-    );
-  }
+  await sendCancellationNotices(prisma, { participantIds: late.map((p) => p.id) });
   return new Set(late.map((p) => p.id));
 };
