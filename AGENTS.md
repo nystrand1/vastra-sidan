@@ -240,6 +240,7 @@ Always use `~/` imports for project files.
 - Stripe checkout and payment intents are handled in `eventPayment` and `memberPayment` routers.
 - Stripe webhooks are handled in `src/app/api/payment/stripeWebhook/route.ts` (App Router).
 - Payment status tracking uses the `StripePayment` and `StripeRefund` models.
+- Member price on trips comes from each passenger's email, not the form. A current membership (`endDate` not passed) gives member price to one seat per trip (`memberPriceFlags` in `src/server/utils/member/memberPrice.ts`). The form looks emails up with `eventPayment.membershipStatus` (100 an hour per IP, `null` over the limit). Admins adding a passenger still tick it by hand.
 
 ### Forms
 
@@ -274,6 +275,7 @@ Integration tests live in `test/` and run with `pnpm test`. They use Vitest, a M
 - Drive Stripe with `fakeStripe` from `test/mocks/stripe.ts`. It sends signed webhooks to the real route. Never call the webhook handlers directly.
 - Assert on the database through `prisma` from `test/helpers/db.ts`.
 - Write a known, unfixed bug as `itKnownBug(...)` describing the intended behaviour. When you fix it, change it to `it(...)`.
+- Book at member price with the email of `createCurrentMember()`. `publicCaller({ ip })` gives a caller an IP for per-IP limits.
 
 ---
 

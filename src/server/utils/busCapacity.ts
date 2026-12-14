@@ -19,7 +19,7 @@ const holdCutoff = () => subMinutes(new Date(), SEAT_HOLD_MINUTES);
  * - paid, and not refunded;
  * - booked and waiting for the payment, until it fails or is cancelled
  *   (`releaseExpiredSeatHolds` cancels it after `SEAT_HOLD_MINUTES`);
- * - just created, before their payment row exists (`requestStripePayment`
+ * - just created, before their payment row exists (`requestTripPayment`
  *   creates the participants first, then talks to Stripe).
  */
 export const seatHoldingPassengerWhere = (): Prisma.ParticipantWhereInput => ({

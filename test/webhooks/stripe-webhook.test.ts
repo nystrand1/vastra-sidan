@@ -30,7 +30,7 @@ const rejectNextEmail = () =>
 
 const startBooking = async () => {
   const event = await createEvent();
-  const clientSecret = await publicCaller().eventPayment.requestStripePayment({
+  const { clientSecret } = await publicCaller().eventPayment.requestTripPayment({
     eventId: event.id,
     participants: [participantInput(event.buses[0]!.id)]
   });

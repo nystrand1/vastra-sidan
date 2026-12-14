@@ -52,7 +52,8 @@ export const publicCallerUsing = (client: PrismaClient) =>
     ...createInnerTRPCContext({
       session: null,
       cronKey: null,
-      apolloClient: null
+      apolloClient: null,
+      ip: null
     }),
     prisma: client
   });
