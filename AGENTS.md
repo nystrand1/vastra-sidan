@@ -240,7 +240,7 @@ Always use `~/` imports for project files.
 - Stripe checkout and payment intents are handled in `eventPayment` and `memberPayment` routers.
 - Stripe webhooks are handled in `src/app/api/payment/stripeWebhook/route.ts` (App Router).
 - Payment status tracking uses the `StripePayment` and `StripeRefund` models.
-- Member price on trips comes from each passenger's email, not the form. A current membership (`endDate` not passed) gives member price to one seat per trip (`memberPriceFlags` in `src/server/utils/member/memberPrice.ts`). The form looks emails up with `eventPayment.membershipStatus` (100 an hour per IP, `null` over the limit). Admins adding a passenger still tick it by hand.
+- Member price on trips comes from each passenger's email, not the form. A current membership (`endDate` not passed) gives member price to one seat per trip (`memberPriceFlags` in `src/server/utils/member/memberPrice.ts`). The form looks emails up with `eventPayment.membershipStatus` (100 an hour per IP, `null` over the limit); with the trip it also says whether the membership already holds a member seat there (`usedOnTrip`). Admins adding a passenger still tick it by hand.
 
 ### Forms
 

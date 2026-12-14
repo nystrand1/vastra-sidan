@@ -7,9 +7,13 @@ import { normaliseEmail } from "~/utils/email";
 export type MembershipLookup =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "known"; member: boolean; youth: boolean }
+  /** `usedOnTrip`: the membership already holds a member seat on this trip */
+  | { state: "known"; member: boolean; youth: boolean; usedOnTrip: boolean }
   /** Over the lookup limit, or the lookup failed: the price is settled when paying */
   | { state: "unknown" };
+
+/** The first part of every lookup's query key: invalidate it when a booking's seats are given back. */
+export const MEMBERSHIP_LOOKUP_KEY = "membershipStatus";
 
 /** How long an email has to stay unchanged before it is looked up. */
 const LOOKUP_DELAY_MS = 400;
@@ -18,9 +22,10 @@ const isEmail = (email: string) => z.string().email().safeParse(email).success;
 
 /**
  * Each passenger's membership, looked up by email once the email looks complete and has stopped
- * changing. Each email is looked up once, however many passengers use it.
+ * changing. Each email is looked up once, however many passengers use it. With the trip, so a
+ * membership that already holds a member seat on it shows as used.
  */
-export const useMembershipLookups = (emails: string[]): MembershipLookup[] => {
+export const useMembershipLookups = (emails: string[], eventId: string): MembershipLookup[] => {
   const current = emails.map(normaliseEmail);
   const currentKey = JSON.stringify(current);
   const [settled, setSettled] = useState<string[]>([]);
@@ -34,9 +39,9 @@ export const useMembershipLookups = (emails: string[]): MembershipLookup[] => {
   const toLookUp = [...new Set(settled)].filter(isEmail);
   const queries = useQueries({
     queries: toLookUp.map((email) => ({
-      queryKey: ["membershipStatus", email],
+      queryKey: [MEMBERSHIP_LOOKUP_KEY, eventId, email],
       // Sent as POST (a mutation on the server), so the email stays out of the URL
-      queryFn: () => utils.client.eventPayment.membershipStatus.mutate({ email }),
+      queryFn: () => utils.client.eventPayment.membershipStatus.mutate({ email, eventId }),
       staleTime: Infinity,
       retry: false
     }))
@@ -49,6 +54,11 @@ export const useMembershipLookups = (emails: string[]): MembershipLookup[] => {
     if (query.isError) return { state: "unknown" };
     if (query.data === undefined) return { state: "loading" };
     if (query.data === null) return { state: "unknown" };
-    return { state: "known", member: query.data.member, youth: query.data.youth };
+    return {
+      state: "known",
+      member: query.data.member,
+      youth: query.data.youth,
+      usedOnTrip: query.data.usedOnTrip
+    };
   });
 };

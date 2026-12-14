@@ -4,6 +4,19 @@ import { currentMembershipWhere } from "~/server/utils/member/membershipStatus";
 import { normaliseEmail } from "~/utils/email";
 import { firstPassengerWithEmail } from "~/utils/event/firstPassengerWithEmail";
 
+/** The emails (normalised) that already hold a member seat on the trip, paid or waiting for payment. */
+export const emailsHoldingMemberSeat = async (
+  db: Prisma.TransactionClient,
+  eventId: string,
+  emails: string[]
+): Promise<Set<string>> => {
+  const held = await db.participant.findMany({
+    where: { eventId, email: { in: emails.map(normaliseEmail) }, member: true, ...seatHoldingPassengerWhere() },
+    select: { email: true }
+  });
+  return new Set(held.map((p) => normaliseEmail(p.email)));
+};
+
 /**
  * Which passengers of a booking get member price. A current membership gives member price to one
  * seat per trip: the first passenger with that email, unless the email already holds a member
@@ -23,13 +36,9 @@ export const memberPriceFlags = async (
     where: { email: { in: unique }, memberships: { some: currentMembershipWhere(now) } },
     select: { email: true }
   });
-  const heldSeats = await db.participant.findMany({
-    where: { eventId, email: { in: unique }, member: true, ...seatHoldingPassengerWhere() },
-    select: { email: true }
-  });
+  const heldEmails = await emailsHoldingMemberSeat(db, eventId, unique);
 
   const memberEmails = new Set(members.map((m) => m.email));
-  const heldEmails = new Set(heldSeats.map((p) => normaliseEmail(p.email)));
   const firsts = firstPassengerWithEmail(normalised);
 
   return normalised.map(
