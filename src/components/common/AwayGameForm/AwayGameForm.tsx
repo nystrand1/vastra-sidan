@@ -22,7 +22,8 @@ import { getParticipantPrice } from "~/utils/event/getParticipantPrice";
 import { Textarea } from "~/components/ui/textarea";
 import { useAppSession } from "~/utils/authClient";
 import { getTransportLabels, isTrainEvent } from "~/utils/transport";
-import { useMembershipLookups } from "~/hooks/useMembershipLookups";
+import { MEMBERSHIP_LOOKUP_KEY, useMembershipLookups } from "~/hooks/useMembershipLookups";
+import { useQueryClient } from "@tanstack/react-query";
 import { firstPassengerWithEmail } from "~/utils/event/firstPassengerWithEmail";
 import { MembershipLine } from "./MembershipLine";
 import {
@@ -39,7 +40,14 @@ export const AwayGameForm = () => {
   const { id } = query as { id: string };
   const { data: awayGame, isLoading } = api.public.getAwayGame.useQuery({ id: id });
   const { mutateAsync: createPaymentIntent, data: payment } = api.eventPayment.requestTripPayment.useMutation();
-  const { mutateAsync: releasePendingBooking } = api.eventPayment.releasePendingBooking.useMutation();
+  const { mutateAsync: releaseBooking } = api.eventPayment.releasePendingBooking.useMutation();
+  const queryClient = useQueryClient();
+  // A released booking no longer uses its member seat: look the trip's emails up again
+  const releasePendingBooking = async (input: { clientSecret: string }) => {
+    const result = await releaseBooking(input);
+    if (result.released) await queryClient.invalidateQueries({ queryKey: [MEMBERSHIP_LOOKUP_KEY, id] });
+    return result;
+  };
 
   // A booking this tab left by reloading or going back (not "Avbryt") still holds its seats, and
   // with them a member's member seat. Give them back as soon as the form is open again, and wait
@@ -108,13 +116,15 @@ export const AwayGameForm = () => {
   const formRef = useRef<HTMLFormElement>(null);
 
   // Member price comes from each passenger's membership, looked up by email. A membership gives
-  // member price to the first passenger with that email only; the server decides the same way.
+  // member price to the first passenger with that email only, and not if it already holds a member
+  // seat on this trip; the server decides the same way.
   const watched = form.watch('participants');
   const emails = watched.map((p) => p.email ?? '');
-  const lookups = useMembershipLookups(emails);
+  const lookups = useMembershipLookups(emails, id);
   const firsts = firstPassengerWithEmail(emails);
   const memberSeat = lookups.map(
-    (lookup, index) => firsts[index] === index && lookup.state === 'known' && lookup.member
+    (lookup, index) =>
+      firsts[index] === index && lookup.state === 'known' && lookup.member && !lookup.usedOnTrip
   );
 
   // "Ungdom" follows a youth membership until the booker sets the box themselves. Keyed by field

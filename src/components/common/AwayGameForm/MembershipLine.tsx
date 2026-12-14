@@ -10,6 +10,13 @@ interface MembershipLineProps {
 
 /** Under a passenger's email: whether they get member price. */
 export const MembershipLine = ({ lookup, sharedWith }: MembershipLineProps) => {
+  if (lookup.state === "known" && lookup.member && lookup.usedOnTrip) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Inte medlemspris (medlemskapet används redan på den här resan)
+      </p>
+    );
+  }
   if (lookup.state === "known" && lookup.member && sharedWith !== null) {
     return (
       <p className="text-sm text-muted-foreground">

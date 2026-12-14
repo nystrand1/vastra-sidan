@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { appRouter } from "~/server/api/root";
 import { clientIp } from "~/server/utils/clientIp";
 import { publicCaller } from "../helpers/caller";
-import { createMemberWith, createSeason } from "../helpers/factories";
+import {
+  createCurrentMember,
+  createEvent,
+  createMemberWith,
+  createSeason,
+  participantInput
+} from "../helpers/factories";
+import { book, bookAndPay } from "../helpers/flows";
 
 describe("membership lookup", () => {
   it("answers whether an email is a member", async () => {
@@ -11,12 +18,44 @@ describe("membership lookup", () => {
 
     await expect(publicCaller().eventPayment.membershipStatus({ email: "Anna@test.se" })).resolves.toEqual({
       member: true,
-      youth: true
+      youth: true,
+      usedOnTrip: false
     });
     await expect(publicCaller().eventPayment.membershipStatus({ email: "okand@test.se" })).resolves.toEqual({
       member: false,
-      youth: false
+      youth: false,
+      usedOnTrip: false
     });
+  });
+
+  it("says when the membership already holds a member seat on the trip", async () => {
+    const [trip, otherTrip] = [await createEvent(), await createEvent()];
+    const member = await createCurrentMember();
+    await bookAndPay(trip.id, [participantInput(trip.buses[0]!.id, { email: member.email })]);
+
+    await expect(
+      publicCaller().eventPayment.membershipStatus({ email: member.email, eventId: trip.id })
+    ).resolves.toMatchObject({ member: true, usedOnTrip: true });
+    await expect(
+      publicCaller().eventPayment.membershipStatus({ email: member.email, eventId: otherTrip.id })
+    ).resolves.toMatchObject({ member: true, usedOnTrip: false });
+    // A page loaded before the trip was sent along
+    await expect(publicCaller().eventPayment.membershipStatus({ email: member.email })).resolves.toMatchObject({
+      member: true,
+      usedOnTrip: false
+    });
+  });
+
+  it("does not count a booking that was given back", async () => {
+    const event = await createEvent();
+    const busId = event.buses[0]!.id;
+    const member = await createCurrentMember();
+    const { clientSecret } = await book(event.id, [participantInput(busId, { email: member.email })]);
+    await publicCaller().eventPayment.releasePendingBooking({ clientSecret });
+
+    await expect(
+      publicCaller().eventPayment.membershipStatus({ email: member.email, eventId: event.id })
+    ).resolves.toMatchObject({ usedOnTrip: false });
   });
 
   it("answers null after 100 lookups an hour from one address", async () => {
