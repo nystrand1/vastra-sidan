@@ -25,6 +25,11 @@ import { getTransportLabels, isTrainEvent } from "~/utils/transport";
 import { useMembershipLookups } from "~/hooks/useMembershipLookups";
 import { firstPassengerWithEmail } from "~/utils/event/firstPassengerWithEmail";
 import { MembershipLine } from "./MembershipLine";
+import {
+  forgetPendingTripBooking,
+  readPendingTripBooking,
+  rememberPendingTripBooking
+} from "~/utils/event/pendingTripBooking";
 
 const stripePromise = getStripe();
 
@@ -34,7 +39,28 @@ export const AwayGameForm = () => {
   const { id } = query as { id: string };
   const { data: awayGame, isLoading } = api.public.getAwayGame.useQuery({ id: id });
   const { mutateAsync: createPaymentIntent, data: payment } = api.eventPayment.requestTripPayment.useMutation();
-  const { mutate: releasePendingBooking } = api.eventPayment.releasePendingBooking.useMutation();
+  const { mutateAsync: releasePendingBooking } = api.eventPayment.releasePendingBooking.useMutation();
+
+  // A booking this tab left by reloading or going back (not "Avbryt") still holds its seats, and
+  // with them a member's member seat. Give them back as soon as the form is open again, and wait
+  // for that before booking, so the new booking gets member price.
+  const releaseLeftBooking = async (eventId: string) => {
+    const clientSecret = readPendingTripBooking(eventId);
+    if (!clientSecret) return;
+    try {
+      // Already paid or being paid: Stripe refuses and the booking stands
+      await releasePendingBooking({ clientSecret });
+      forgetPendingTripBooking(eventId);
+    } catch (error) {
+      // Kept for the next try; the booking still gives its seats back after its hold
+      captureException(error);
+    }
+  };
+  const releaseOnOpen = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    if (id) releaseOnOpen.current = releaseLeftBooking(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const firstAvailableBus = awayGame?.buses.find((bus) => bus.availableSeats > 0);
   const isTrain = !!awayGame && isTrainEvent(awayGame);
@@ -136,10 +162,14 @@ export const AwayGameForm = () => {
     }
 
     try {
-      await createPaymentIntent({
+      // Wait for the release started on open, then try again if it failed
+      await releaseOnOpen.current;
+      await releaseLeftBooking(id);
+      const booking = await createPaymentIntent({
         participants,
         eventId: id,
       });
+      if (booking.clientSecret) rememberPendingTripBooking(id, booking.clientSecret);
     } catch (error) {
       if (error instanceof TRPCClientError) {
         setModalOpen(false);
@@ -162,7 +192,10 @@ export const AwayGameForm = () => {
             onClose={() => {
               setModalOpen(false);
               // Give the seats back; paying again creates a new booking
-              if (payment.clientSecret) releasePendingBooking({ clientSecret: payment.clientSecret });
+              forgetPendingTripBooking(id);
+              if (payment.clientSecret) {
+                releasePendingBooking({ clientSecret: payment.clientSecret }).catch(captureException);
+              }
             }}
             clientSecret={payment.clientSecret}
             // The server's total: it has the final say on member price

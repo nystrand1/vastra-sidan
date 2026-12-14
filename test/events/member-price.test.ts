@@ -139,6 +139,19 @@ describe("member price", () => {
     expect(second.payAmounts).toEqual([300]);
   });
 
+  it("gives member price again once the form has released a booking it left by reloading", async () => {
+    const event = await createEvent();
+    const busId = event.buses[0]!.id;
+    const member = await createCurrentMember();
+
+    const { clientSecret } = await book(event.id, [participantInput(busId, { email: member.email })]);
+    // What the form does on open with the client secret it remembered
+    await publicCaller().eventPayment.releasePendingBooking({ clientSecret });
+    const second = await priced(event.id, [participantInput(busId, { email: member.email })]);
+
+    expect(second.payAmounts).toEqual([300]);
+  });
+
   it("does not count a seat on another trip", async () => {
     const [tripA, tripB] = [await createEvent(), await createEvent()];
     const member = await createCurrentMember();
