@@ -289,8 +289,15 @@ export const wordpressRouter = createTRPCRouter({
 
     const { wallOfFame } = aboutUsPage;
 
+    // An empty ACF repeater comes back as null, whatever the generated types say.
+    const newestFirst = (list: { winner: string; year: number }[] | null) =>
+      [...(list ?? [])].sort((a, b) => b.year - a.year);
+
     return {
-      ...wallOfFame
+      awardInfo: wallOfFame.awardInfo,
+      kjelledine: newestFirst(wallOfFame.kjelledine),
+      aretsStjarna: newestFirst(wallOfFame.aretsStjarna),
+      tioRyssar: newestFirst(wallOfFame.tioRyssar)
     };
   })
 });
