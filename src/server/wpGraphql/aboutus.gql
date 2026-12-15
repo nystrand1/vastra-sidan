@@ -22,6 +22,10 @@ query GetAboutUs {
         winner
         year
       }
+      aretsStjarna: aretsstjarna {
+        winner: vinnare
+        year: ar
+      }
       tioRyssar {
         winner
         year
