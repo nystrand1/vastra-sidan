@@ -21,7 +21,7 @@ export const WallOfFame = () => {
     { title: "Tio ryssar", winners: tioRyssar },
   ].filter(({ winners }) => winners.length > 0);
 
-  const seoDescription = 'Västra Sidans medlemmar röstar på varje årsmöte fram den gångna fotboll- och bandysäsongens skönaste spelare. Fotbollspriset heter "Årets Kjelledine" och har delats ut sedan 2004. Bandypriset heter "10 Ryssar-priset" och har delats ut sedan 2009. Dessutom delas priset "Årets Stjärna" ut.'
+  const seoDescription = 'Västra Sidans medlemmar röstar på varje årsmöte fram den gångna fotboll- och bandysäsongens skönaste spelare. Fotbollspriset för herrar heter "Årets Kjelledine" och har delats ut sedan 2004, motsvarigheten för damerna heter "Årets Stjärna". Bandypriset heter "10 Ryssar-priset" och har delats ut sedan 2009.'
 
   return (
     <>
