@@ -91,17 +91,20 @@ little more than 1 and is worse for signed-out bookers.
 ```
 Passagerare 2
 Email:  anna@exempel.se
-✓ Medlem (medlemspris)
+✓ Medlem!
 ☐ Ungdom (t.o.m. året man fyller 20)
                                Summa: 350 kr
 ```
 
-- The "Medlem" checkbox goes. Under the email, once it looks valid (debounced), a status line:
-  "Medlem (medlemspris)", "Inte medlem", or, when the lookup answered `null` or failed,
-  "Medlemspris räknas när du betalar".
-- A passenger whose email is already used by an earlier passenger in the form gets no lookup and
-  shows "Inte medlem (medlemskapet gäller passagerare N)". Passenger 1 is prefilled from the
-  account, so a signed-in member normally keeps the member seat.
+- The "Medlem" checkbox goes. Under the email, nothing until it looks complete; then
+  "Verifierar medlemskap..." until the lookup answers, and then "Medlem!", "Inte medlem",
+  "Medlemskapet är redan använt på denna resa" (the membership already holds a member seat on
+  this trip, paid or waiting for payment), or, when the lookup answered `null` or failed,
+  "Medlemspris räknas när du betalar". (Copy changed after review, 2026-12-15.)
+- A passenger whose email is already used by an earlier passenger in the form gets no lookup of
+  its own. When that email is a member's, it shows "Medlemspriset kan bara nyttjas en gång per
+  medlem och resa". Passenger 1 is prefilled from the account, so a signed-in member normally
+  keeps the member seat.
 - Children on a family membership get member price with their own email, the one on the
   membership; typing it shows "Medlem".
 - "Ungdom" is ticked when the lookup says youth, unless the booker has already changed that box.

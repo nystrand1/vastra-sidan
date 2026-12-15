@@ -4,39 +4,26 @@ import { type MembershipLookup } from "~/hooks/useMembershipLookups";
 interface MembershipLineProps {
   /** The lookup of the first passenger with this email */
   lookup: MembershipLookup;
-  /** The number (from 1) of an earlier passenger with the same email, or null */
-  sharedWith: number | null;
+  /** An earlier passenger has the same email */
+  shared: boolean;
 }
 
-/** Under a passenger's email: whether they get member price. */
-export const MembershipLine = ({ lookup, sharedWith }: MembershipLineProps) => {
-  if (lookup.state === "known" && lookup.member && lookup.usedOnTrip) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Inte medlemspris (medlemskapet används redan på den här resan)
-      </p>
-    );
-  }
-  if (lookup.state === "known" && lookup.member && sharedWith !== null) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Inte medlem (medlemskapet gäller passagerare {sharedWith})
-      </p>
-    );
-  }
-  if (lookup.state === "known" && lookup.member) {
-    return (
-      <p className="flex items-center gap-1 text-sm text-blue-300">
-        <Check className="h-4 w-4" aria-hidden />
-        Medlem (medlemspris)
-      </p>
-    );
-  }
-  if (lookup.state === "known") {
-    return <p className="text-sm text-muted-foreground">Inte medlem</p>;
-  }
-  if (lookup.state === "unknown") {
-    return <p className="text-sm text-muted-foreground">Medlemspris räknas när du betalar</p>;
-  }
-  return null;
+const Muted = ({ children }: { children: string }) => (
+  <p className="text-sm text-muted-foreground">{children}</p>
+);
+
+/** Under a passenger's email: whether they get member price. Nothing until the email looks complete. */
+export const MembershipLine = ({ lookup, shared }: MembershipLineProps) => {
+  if (lookup.state === "loading") return <Muted>Verifierar medlemskap...</Muted>;
+  if (lookup.state === "unknown") return <Muted>Medlemspris räknas när du betalar</Muted>;
+  if (lookup.state !== "known") return null;
+  if (!lookup.member) return <Muted>Inte medlem</Muted>;
+  if (lookup.usedOnTrip) return <Muted>Medlemskapet är redan använt på denna resa</Muted>;
+  if (shared) return <Muted>Medlemspriset kan bara nyttjas en gång per medlem och resa</Muted>;
+  return (
+    <p className="flex items-center gap-1 text-sm text-blue-300">
+      <Check className="h-4 w-4" aria-hidden />
+      Medlem!
+    </p>
+  );
 };

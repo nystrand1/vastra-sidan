@@ -49,8 +49,10 @@ export const useMembershipLookups = (emails: string[], eventId: string): Members
   const queryByEmail = new Map(toLookUp.map((email, i) => [email, queries[i]]));
 
   return current.map((email): MembershipLookup => {
+    if (!isEmail(email)) return { state: "idle" };
     const query = queryByEmail.get(email);
-    if (!query) return { state: "idle" };
+    // Complete, and waiting for the typing to stop
+    if (!query) return { state: "loading" };
     if (query.isError) return { state: "unknown" };
     if (query.data === undefined) return { state: "loading" };
     if (query.data === null) return { state: "unknown" };
