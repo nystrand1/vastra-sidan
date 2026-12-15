@@ -24,8 +24,11 @@ import { awayGamePaths, revalidatePages } from "~/server/utils/revalidate";
 import { transferBooking } from "~/server/utils/transferBooking";
 import { isPayer } from "~/server/utils/accounts/bookingAccess";
 import { membershipLookups } from "~/server/utils/member/lookupLimit";
-import { memberPriceFlags } from "~/server/utils/member/memberPrice";
-import { getMembershipStatus, type MembershipStatus } from "~/server/utils/member/membershipStatus";
+import {
+  getTripMembershipStatus,
+  memberPriceFlags,
+  type TripMembershipStatus
+} from "~/server/utils/member/memberPrice";
 import { normaliseEmail } from "~/utils/email";
 import { formatSwedishTime } from "~/utils/formatSwedishTime";
 import { createPaymentIntent, createRefundIntent } from "~/utils/stripeHelpers";
@@ -321,19 +324,20 @@ const bookTrip = async (
 
 export const eventPaymentRouter = createTRPCRouter({
   /**
-   * Whether an email has a current membership, for the booking form. Limited per IP address so
+   * Whether an email has a current membership, and whether that membership already holds a member
+   * seat on the trip, for the booking form. Limited per IP address so
    * nobody can run through a list of emails; over the limit it answers null, and the price is
    * settled when paying. A mutation only so it is sent as POST: a query's input goes in the URL,
    * and URLs end up in the web server's log and in Sentry. It changes nothing.
    */
   membershipStatus: publicProcedure
-    .input(z.object({ email: z.string().trim().toLowerCase().email() }))
-    .mutation(async ({ input, ctx }): Promise<MembershipStatus | null> => {
+    .input(z.object({ eventId: z.string(), email: z.string().trim().toLowerCase().email() }))
+    .mutation(async ({ input, ctx }): Promise<TripMembershipStatus | null> => {
       if (ctx.ip) {
         if (membershipLookups.isOver(ctx.ip)) return null;
         membershipLookups.add(ctx.ip);
       }
-      return getMembershipStatus(ctx.prisma, input.email);
+      return getTripMembershipStatus(ctx.prisma, input.eventId, input.email);
     }),
   /** Books the trip and returns the payment's client secret and the total in kronor. */
   requestTripPayment: publicProcedure

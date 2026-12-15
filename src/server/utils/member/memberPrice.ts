@@ -1,8 +1,43 @@
-import { type Prisma } from "~/generated/prisma/client";
+import { type Prisma, type PrismaClient } from "~/generated/prisma/client";
 import { seatHoldingPassengerWhere } from "~/server/utils/busCapacity";
-import { currentMembershipWhere } from "~/server/utils/member/membershipStatus";
+import {
+  currentMembershipWhere,
+  getMembershipStatus,
+  type MembershipStatus
+} from "~/server/utils/member/membershipStatus";
 import { normaliseEmail } from "~/utils/email";
 import { firstPassengerWithEmail } from "~/utils/event/firstPassengerWithEmail";
+
+export type TripMembershipStatus = MembershipStatus & {
+  /** The membership already holds a member seat on the trip (paid or waiting for payment) */
+  usedOnTrip: boolean;
+};
+
+/** Which of these (normalised) emails already hold a member seat on the trip. */
+const emailsHoldingMemberSeat = async (
+  db: Prisma.TransactionClient,
+  eventId: string,
+  emails: string[]
+): Promise<Set<string>> => {
+  const heldSeats = await db.participant.findMany({
+    where: { eventId, email: { in: emails }, member: true, ...seatHoldingPassengerWhere() },
+    select: { email: true }
+  });
+  return new Set(heldSeats.map((p) => normaliseEmail(p.email)));
+};
+
+/** An email's membership, and whether it is already used on the trip, for the booking form. */
+export const getTripMembershipStatus = async (
+  db: PrismaClient | Prisma.TransactionClient,
+  eventId: string,
+  email: string,
+  now = new Date()
+): Promise<TripMembershipStatus> => {
+  const status = await getMembershipStatus(db, email, now);
+  if (!status.member) return { ...status, usedOnTrip: false };
+  const held = await emailsHoldingMemberSeat(db, eventId, [normaliseEmail(email)]);
+  return { ...status, usedOnTrip: held.size > 0 };
+};
 
 /**
  * Which passengers of a booking get member price. A current membership gives member price to one
@@ -23,13 +58,9 @@ export const memberPriceFlags = async (
     where: { email: { in: unique }, memberships: { some: currentMembershipWhere(now) } },
     select: { email: true }
   });
-  const heldSeats = await db.participant.findMany({
-    where: { eventId, email: { in: unique }, member: true, ...seatHoldingPassengerWhere() },
-    select: { email: true }
-  });
+  const heldEmails = await emailsHoldingMemberSeat(db, eventId, unique);
 
   const memberEmails = new Set(members.map((m) => m.email));
-  const heldEmails = new Set(heldSeats.map((p) => normaliseEmail(p.email)));
   const firsts = firstPassengerWithEmail(normalised);
 
   return normalised.map(

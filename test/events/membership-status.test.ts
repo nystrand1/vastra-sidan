@@ -2,32 +2,57 @@ import { describe, expect, it } from "vitest";
 import { appRouter } from "~/server/api/root";
 import { clientIp } from "~/server/utils/clientIp";
 import { publicCaller } from "../helpers/caller";
-import { createMemberWith, createSeason } from "../helpers/factories";
+import { createCurrentMember, createEvent, createMemberWith, createSeason, participantInput } from "../helpers/factories";
+import { bookAndPay } from "../helpers/flows";
+
+const TRIP = "any-trip";
 
 describe("membership lookup", () => {
   it("answers whether an email is a member", async () => {
     const season = await createSeason();
     await createMemberWith({ email: "anna@test.se", memberships: [{ membership: season.youth }] });
 
-    await expect(publicCaller().eventPayment.membershipStatus({ email: "Anna@test.se" })).resolves.toEqual({
+    await expect(publicCaller().eventPayment.membershipStatus({ eventId: TRIP, email: "Anna@test.se" })).resolves.toEqual({
       member: true,
-      youth: true
+      youth: true,
+      usedOnTrip: false
     });
-    await expect(publicCaller().eventPayment.membershipStatus({ email: "okand@test.se" })).resolves.toEqual({
+    await expect(publicCaller().eventPayment.membershipStatus({ eventId: TRIP, email: "okand@test.se" })).resolves.toEqual({
       member: false,
-      youth: false
+      youth: false,
+      usedOnTrip: false
+    });
+  });
+
+  it("tells the form when the membership already holds a member seat on the trip", async () => {
+    const [trip, otherTrip] = [await createEvent(), await createEvent()];
+    const member = await createCurrentMember();
+    await bookAndPay(trip.id, [
+      participantInput(trip.buses[0]!.id, { email: member.email }),
+      participantInput(trip.buses[0]!.id, { email: "inte-medlem@test.se" })
+    ]);
+    const lookup = (eventId: string, email: string) =>
+      publicCaller().eventPayment.membershipStatus({ eventId, email });
+
+    await expect(lookup(trip.id, member.email)).resolves.toEqual({ member: true, youth: false, usedOnTrip: true });
+    await expect(lookup(otherTrip.id, member.email)).resolves.toEqual({ member: true, youth: false, usedOnTrip: false });
+    // Says nothing about a non-member's booking
+    await expect(lookup(trip.id, "inte-medlem@test.se")).resolves.toEqual({
+      member: false,
+      youth: false,
+      usedOnTrip: false
     });
   });
 
   it("answers null after 100 lookups an hour from one address", async () => {
     const caller = publicCaller({ ip: "203.0.113.5" });
     for (let i = 0; i < 100; i++) {
-      expect(await caller.eventPayment.membershipStatus({ email: `x${i}@test.se` })).not.toBeNull();
+      expect(await caller.eventPayment.membershipStatus({ eventId: TRIP, email: `x${i}@test.se` })).not.toBeNull();
     }
 
-    expect(await caller.eventPayment.membershipStatus({ email: "x@test.se" })).toBeNull();
+    expect(await caller.eventPayment.membershipStatus({ eventId: TRIP, email: "x@test.se" })).toBeNull();
     expect(
-      await publicCaller({ ip: "203.0.113.6" }).eventPayment.membershipStatus({ email: "x@test.se" })
+      await publicCaller({ ip: "203.0.113.6" }).eventPayment.membershipStatus({ eventId: TRIP, email: "x@test.se" })
     ).not.toBeNull();
   });
 
@@ -40,7 +65,7 @@ describe("membership lookup", () => {
   it("does not limit callers without an address", async () => {
     const caller = publicCaller();
     for (let i = 0; i < 101; i++) {
-      expect(await caller.eventPayment.membershipStatus({ email: `x${i}@test.se` })).not.toBeNull();
+      expect(await caller.eventPayment.membershipStatus({ eventId: TRIP, email: `x${i}@test.se` })).not.toBeNull();
     }
   });
 });

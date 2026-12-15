@@ -57,8 +57,11 @@ export const AwayGameForm = () => {
     }
   };
   const releaseOnOpen = useRef<Promise<void> | null>(null);
+  // Membership lookups wait for it too, or that booking would show its member's membership as
+  // already used on the trip
+  const [leftBookingReleased, setLeftBookingReleased] = useState(false);
   useEffect(() => {
-    if (id) releaseOnOpen.current = releaseLeftBooking(id);
+    if (id) releaseOnOpen.current = releaseLeftBooking(id).finally(() => setLeftBookingReleased(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -111,10 +114,11 @@ export const AwayGameForm = () => {
   // member price to the first passenger with that email only; the server decides the same way.
   const watched = form.watch('participants');
   const emails = watched.map((p) => p.email ?? '');
-  const lookups = useMembershipLookups(emails);
+  const lookups = useMembershipLookups(id, emails, { enabled: leftBookingReleased });
   const firsts = firstPassengerWithEmail(emails);
   const memberSeat = lookups.map(
-    (lookup, index) => firsts[index] === index && lookup.state === 'known' && lookup.member
+    (lookup, index) =>
+      firsts[index] === index && lookup.state === 'known' && lookup.member && !lookup.usedOnTrip
   );
 
   // "Ungdom" follows a youth membership until the booker sets the box themselves. Keyed by field
@@ -255,7 +259,7 @@ export const AwayGameForm = () => {
                           <FormMessage />
                           <MembershipLine
                             lookup={lookups[firsts[index] ?? index] ?? { state: 'idle' }}
-                            sharedWith={firsts[index] !== undefined && firsts[index] !== index ? firsts[index] + 1 : null}
+                            shared={firsts[index] !== undefined && firsts[index] !== index}
                           />
                         </FormItem>
                       )}
