@@ -265,7 +265,7 @@ export const AwayGameForm = () => {
                           <FormMessage />
                           <MembershipLine
                             lookup={lookups[firsts[index] ?? index] ?? { state: 'idle' }}
-                            sharedWith={firsts[index] !== undefined && firsts[index] !== index ? firsts[index] + 1 : null}
+                            shared={firsts[index] !== undefined && firsts[index] !== index}
                           />
                         </FormItem>
                       )}
